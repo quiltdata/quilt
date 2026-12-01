@@ -221,8 +221,8 @@
     "util": "^0.12.5",
     "vitest": "^4.1.11",
     "webpack": "^5.108.1",
-    "webpack-cli": "^7.1.0",
-    "webpack-dev-server": "^5.2.5"
+    "webpack-cli": "^7.3.1",
+    "webpack-dev-server": "^6.1.0"
   },
   "overrides": {
     "jss": "$jss",
