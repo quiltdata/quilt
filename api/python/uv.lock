@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.10"
 resolution-markers = [
     "python_full_version >= '3.12' and extra != 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev'",
@@ -268,7 +268,7 @@ resolution-markers = [
 ]
 dependencies = [
     { name = "array-api-compat", marker = "python_full_version < '3.11' or extra == 'extra-6-quilt3-catalog'" },
-    { name = "exceptiongroup", marker = "python_full_version < '3.11' or (extra == 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev')" },
+    { name = "exceptiongroup", marker = "python_full_version < '3.11'" },
     { name = "h5py", marker = "python_full_version < '3.11' or extra == 'extra-6-quilt3-catalog'" },
     { name = "natsort", marker = "python_full_version < '3.11' or extra == 'extra-6-quilt3-catalog'" },
     { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-quilt3-catalog'" },
@@ -276,7 +276,7 @@ dependencies = [
     { name = "packaging", marker = "python_full_version < '3.11' or extra == 'extra-6-quilt3-catalog'" },
     { name = "pandas", version = "1.5.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-quilt3-catalog'" },
     { name = "pandas", version = "2.3.3", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.11' and extra != 'extra-6-quilt3-catalog') or (extra == 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev')" },
-    { name = "scipy", version = "1.15.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11' or (extra == 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev')" },
+    { name = "scipy", version = "1.15.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "scipy", version = "1.16.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.11' and extra == 'extra-6-quilt3-catalog') or (extra == 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6e/bb/895fa2e9f8cd6d1c058aa90759da715037d0f11e23713e692537555549d7/anndata-0.11.4.tar.gz", hash = "sha256:4ce08d09d2ccb5f37d32790363bbcc7fc1b79863842296ae4badfaf48c736e24", size = 541143, upload-time = "2025-03-26T11:38:54.566Z" }
@@ -466,9 +466,9 @@ resolution-markers = [
     "python_full_version < '3.11'",
 ]
 dependencies = [
-    { name = "botocore", version = "1.40.58", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
-    { name = "jmespath", marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
-    { name = "s3transfer", marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
+    { name = "botocore", version = "1.40.58", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
+    { name = "jmespath", marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
+    { name = "s3transfer", marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/de/87/7f57ac8a1cd532a3e337765d6837c8a5ac2d9d4c5e525d3aca876861f82e/boto3-1.40.58.tar.gz", hash = "sha256:5a99c0bd2e282af4afde1af10d8838b397120722b6b685f0c0fa6b8cac351304", size = 111504, upload-time = "2025-10-23T20:05:21.152Z" }
 wheels = [
@@ -503,9 +503,9 @@ resolution-markers = [
     "python_full_version < '3.11'",
 ]
 dependencies = [
-    { name = "jmespath", marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
-    { name = "python-dateutil", marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
-    { name = "urllib3", marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
+    { name = "jmespath", marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
+    { name = "python-dateutil", marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
+    { name = "urllib3", marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/b4/82/26c7528126ba90c82866a35f1fbde5a5ada8f8a523822304c5bcc6a4d6c3/botocore-1.40.58.tar.gz", hash = "sha256:cf2de7f5538f23c8067408a984ed32221e8b196ce98e66945a479d06b2663c33", size = 14464507, upload-time = "2025-10-23T20:05:08.663Z" }
 wheels = [
@@ -523,11 +523,11 @@ wheels = [
 
 [[package]]
 name = "certifi"
-version = "2025.10.5"
+version = "2026.10.18"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/4c/5b/b6ce21586237c77ce67d01dc5507039d444b630dd76611bbca2d8e5dcd91/certifi-2025.10.5.tar.gz", hash = "sha256:47c09d31ccf2acf0be3f701ea53595ee7e0b8fa08801c6624be771df09ae7b43", size = 164519, upload-time = "2025-10-05T04:12:15.808Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7e/eb/a2aa1ac3ea30dd3f30ca57f40232138b6b0040719316ecb85daf61167771/certifi-2026.10.18.tar.gz", hash = "sha256:b9995d97b64d0431a5af837d8ca8cd6238104d1f319f04bd93ea43124d6c861e", size = 135227, upload-time = "2026-10-18T16:21:07.655Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e4/37/af0d2ef3967ac0d6113837b44a4f0bfe1328c2b9763bd5b1744520e5cfed/certifi-2025.10.5-py3-none-any.whl", hash = "sha256:0f212c2744a9bb6de0c56639a6f68afe01ecd92d91f14ae897c4fe7bbeeef0de", size = 163286, upload-time = "2025-10-05T04:12:14.03Z" },
+    { url = "https://files.pythonhosted.org/packages/08/ba/95dd616042484f7c83a06974388b37b837732740ee70bc5dc715b5fcd55a/certifi-2026.10.18-py3-none-any.whl", hash = "sha256:73191c47aaa79da394e8fee2dbc2ec827432cab56311122c9e47abf79e390f62", size = 134093, upload-time = "2026-10-18T16:21:06.276Z" },
 ]
 
 [[package]]
@@ -1000,7 +1000,7 @@ name = "exceptiongroup"
 version = "1.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "typing-extensions", marker = "python_full_version < '3.11' or (extra == 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev')" },
+    { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0b/9f/a65090624ecf468cdca03533906e7c69ed7588582240cfe7cc9e770b50eb/exceptiongroup-1.3.0.tar.gz", hash = "sha256:b241f5885f560bc56a59ee63ca4c6a8bfa46ae4ad651af316d4e81817bb9fd88", size = 29749, upload-time = "2025-05-10T17:42:51.123Z" }
 wheels = [
@@ -1362,10 +1362,10 @@ resolution-markers = [
     "python_full_version < '3.11'",
 ]
 dependencies = [
-    { name = "attrs", marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
-    { name = "jsonschema-specifications", marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
-    { name = "referencing", marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
-    { name = "rpds-py", marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
+    { name = "attrs", marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
+    { name = "jsonschema-specifications", marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
+    { name = "referencing", marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
+    { name = "rpds-py", marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/74/69/f7185de793a29082a9f3c7728268ffb31cb5095131a9c139a74078e27336/jsonschema-4.25.1.tar.gz", hash = "sha256:e4a9655ce0da0c0b67a085847e00a3a51449e1157f4f75e9fb5aa545e122eb85", size = 357342, upload-time = "2025-08-18T17:03:50.038Z" }
 wheels = [
@@ -1377,7 +1377,7 @@ name = "jsonschema-specifications"
 version = "2025.9.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "referencing", marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
+    { name = "referencing", marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/19/74/a633ee74eb36c44aa6d1095e7cc5569bebf04342ee146178e2d36600708b/jsonschema_specifications-2025.9.1.tar.gz", hash = "sha256:b540987f239e745613c7a9176f3edb72b832a4ac465cf02712288397832b5e8d", size = 32855, upload-time = "2025-09-08T01:34:59.186Z" }
 wheels = [
@@ -2210,9 +2210,9 @@ resolution-markers = [
 dependencies = [
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.11' and extra != 'extra-6-quilt3-catalog') or (extra == 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev')" },
     { name = "numpy", version = "2.3.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.11' and extra != 'extra-6-quilt3-catalog') or (extra == 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev')" },
-    { name = "python-dateutil", marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
-    { name = "pytz", marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
-    { name = "tzdata", marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
+    { name = "python-dateutil", marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
+    { name = "pytz", marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
+    { name = "tzdata", marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/33/01/d40b85317f86cf08d853a4f495195c73815fdf205eef3993821720274518/pandas-2.3.3.tar.gz", hash = "sha256:e05e1af93b977f7eafa636d043f9f94c7ee3ac81af99c13508215942e64c993b", size = 4495223, upload-time = "2025-09-29T23:34:51.853Z" }
 wheels = [
@@ -2973,10 +2973,10 @@ source = { editable = "." }
 dependencies = [
     { name = "awscrt" },
     { name = "boto3", version = "1.40.49", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-quilt3-catalog'" },
-    { name = "boto3", version = "1.40.58", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
+    { name = "boto3", version = "1.40.58", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
     { name = "jsonlines" },
     { name = "jsonschema", version = "3.2.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-quilt3-catalog'" },
-    { name = "jsonschema", version = "4.25.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
+    { name = "jsonschema", version = "4.25.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
     { name = "platformdirs" },
     { name = "pydantic" },
     { name = "pyyaml" },
@@ -3001,9 +3001,9 @@ pyarrow = [
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.11' and extra != 'extra-6-quilt3-catalog') or (extra == 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev')" },
     { name = "numpy", version = "2.3.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.11' and extra != 'extra-6-quilt3-catalog') or (extra == 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev')" },
     { name = "pandas", version = "1.5.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-quilt3-catalog'" },
-    { name = "pandas", version = "2.3.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
+    { name = "pandas", version = "2.3.3", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
     { name = "pyarrow", version = "12.0.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-quilt3-catalog'" },
-    { name = "pyarrow", version = "22.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
+    { name = "pyarrow", version = "22.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
 ]
 
 [package.dev-dependencies]
@@ -3091,8 +3091,8 @@ name = "referencing"
 version = "0.37.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "attrs", marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
-    { name = "rpds-py", marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
+    { name = "attrs", marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
+    { name = "rpds-py", marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
     { name = "typing-extensions", marker = "(python_full_version < '3.13' and extra != 'extra-6-quilt3-catalog') or (extra == 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/22/f5/df4e9027acead3ecc63e50fe1e36aca1523e1719559c499951bb4b53188f/referencing-0.37.0.tar.gz", hash = "sha256:44aefc3142c5b842538163acb373e24cce6632bd54bdb01b21ad5863489f50d8", size = 78036, upload-time = "2025-10-13T15:30:48.871Z" }
@@ -3294,7 +3294,7 @@ version = "0.14.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "botocore", version = "1.40.49", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-quilt3-catalog'" },
-    { name = "botocore", version = "1.40.58", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-quilt3-dev' or extra != 'extra-6-quilt3-catalog'" },
+    { name = "botocore", version = "1.40.58", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/62/74/8d69dcb7a9efe8baa2046891735e5dfe433ad558ae23d9e3c14c633d1d58/s3transfer-0.14.0.tar.gz", hash = "sha256:eff12264e7c8b4985074ccce27a3b38a485bb7f7422cc8046fee9be4983e4125", size = 151547, upload-time = "2025-09-09T19:23:31.089Z" }
 wheels = [
@@ -3309,8 +3309,8 @@ resolution-markers = [
     "python_full_version < '3.11'",
 ]
 dependencies = [
-    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.11' and extra == 'extra-6-quilt3-catalog') or (extra == 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev')" },
-    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.11' and extra != 'extra-6-quilt3-catalog') or (extra == 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev')" },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-quilt3-catalog'" },
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0f/37/6964b830433e654ec7485e45a00fc9a27cf868d622838f6b6d9c5ec0d532/scipy-1.15.3.tar.gz", hash = "sha256:eae3cf522bc7df64b42cad3925c876e1b0b6c35c1337c93e12c0f366f55b0eaf", size = 59419214, upload-time = "2025-05-08T16:13:05.955Z" }
 wheels = [
@@ -3373,8 +3373,8 @@ resolution-markers = [
     "python_full_version == '3.11.*' and extra != 'extra-6-quilt3-catalog' and extra != 'group-6-quilt3-dev'",
 ]
 dependencies = [
-    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.11' and extra == 'extra-6-quilt3-catalog') or (extra == 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev')" },
-    { name = "numpy", version = "2.3.4", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.11' and extra != 'extra-6-quilt3-catalog') or (extra == 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev')" },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-quilt3-catalog'" },
+    { name = "numpy", version = "2.3.4", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-6-quilt3-catalog' or extra == 'group-6-quilt3-dev'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/4c/3b/546a6f0bfe791bbb7f8d591613454d15097e53f906308ec6f7c1ce588e8e/scipy-1.16.2.tar.gz", hash = "sha256:af029b153d243a80afb6eabe40b0a07f8e35c9adc269c019f364ad747f826a6b", size = 30580599, upload-time = "2025-09-11T17:48:08.271Z" }
 wheels = [
@@ -3628,7 +3628,7 @@ name = "tqdm"
 version = "4.67.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-6-quilt3-catalog' and extra == 'group-6-quilt3-dev')" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a8/4b/29b4ef32e036bb34e4ab51796dd745cdba7ed47ad142a9f4a1eb8e0c744d/tqdm-4.67.1.tar.gz", hash = "sha256:f8aef9c52c08c13a65f30ea34f4e5aac3fd1a34959879d7e59e63027286627f2", size = 169737, upload-time = "2024-11-24T20:12:22.481Z" }
 wheels = [
