@@ -34,7 +34,7 @@ have stack-wide access by design.
 
 > **Admin note — Lake Formation.** If AWS Lake Formation enforcement is
 > enabled on your **account** (data lake), you must set the
-> `EnableLakeFormationGrants` CloudFormation parameter to `true` so the stack
+> `EnableLakeFormationGrants` CloudFormation parameter to `Enabled` so the stack
 > emits the `PrincipalPermissions` (Lake Formation) grants its service roles
 > need to reach the data lake. **This is opt-in and off by default:** if your
 > account enforces Lake Formation but the stack has *not* enabled these
