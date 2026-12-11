@@ -1,10 +1,13 @@
 import * as Eff from 'effect'
 import * as React from 'react'
 
+import { getBasename } from 'utils/s3paths'
+
 import * as Content from '../../Model/Content'
 import * as Context from '../../Model/Context'
 import * as Conversation from '../../Model/Conversation'
 import type * as Assistant from '../../Model/Assistant'
+import * as SessionPackage from '../../Model/SessionPackage'
 import * as Tool from '../../Model/Tool'
 
 import * as Chart from './chart'
@@ -20,10 +23,25 @@ const escape = (s: string) =>
 
 const attr = (s: string) => JSON.stringify(s)
 
-export const itemTitle = (item: Item) =>
-  item._tag === 'Chart' ? item.title : `Athena query ${item.key.slice(-6)}`
+export function itemTitle(item: Item) {
+  switch (item._tag) {
+    case 'Chart':
+      return item.title
+    case 'Preview':
+      return item.ref.kind === 'package'
+        ? item.ref.name
+        : getBasename(item.ref.key) || item.ref.key
+    case 'Athena':
+      return `Athena query ${item.key.slice(-6)}`
+  }
+}
 
-const KIND = { Athena: 'athena-query', Chart: 'chart' } as const
+const kindOf = (item: Item) =>
+  item._tag === 'Preview'
+    ? item.ref.kind
+    : item._tag === 'Chart'
+      ? 'chart'
+      : 'athena-query'
 
 function rowsExcerpt(
   columns: readonly string[],
@@ -68,6 +86,8 @@ function chartBody(item: ChartItem) {
 
 function itemBody(item: Item) {
   if (item._tag === 'Chart') return chartBody(item)
+  if (item._tag === 'Preview')
+    return `<ref uri=${attr(SessionPackage.referenceId(item.ref))} />`
   const where = (
     [
       ['execution_id', item.executionId],
@@ -97,7 +117,7 @@ function itemBody(item: Item) {
 }
 
 const open = (item: Item) =>
-  `<canvas-item id=${attr(item.key)} kind=${attr(KIND[item._tag])} title=${attr(itemTitle(item))}>`
+  `<canvas-item id=${attr(item.key)} kind=${attr(kindOf(item))} title=${attr(itemTitle(item))}>`
 
 /** An item the user sends to Qurator, as it is on the canvas now. */
 export const itemMessage = (item: Item) =>
@@ -158,7 +178,7 @@ export const isReadOnly = (sql: string) => READ_ONLY.test(sql)
 
 export const CANVAS_GUIDE = [
   '<qurator-canvas>',
-  'The user sees a canvas beside this chat, showing each Athena query you run and its results as they run.',
+  'The user sees a canvas beside this chat, showing each Athena query you run and its results as they run, and a preview of each file or package you read.',
   "Use canvas_show to put a chart, diagram, table or short fact on the canvas when one makes a result clearer than prose; bind a query's rows with data: { from: <its tool use id> } rather than copying them. Pass replaces to revise an item instead of adding another.",
   'A user message may start with <canvas-item> elements: items the user sent you from the canvas, with an excerpt of their current state, followed by their comment about them.',
   'It may also start with <canvas-note> elements: things the user did on the canvas since their last message (edited and re-ran a query, dismissed or pinned an item). Take them into account; do not repeat them back.',

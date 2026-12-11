@@ -62,6 +62,13 @@ function collect(value: unknown, out: Reference[]) {
   }
 }
 
+/** What one value (a tool call's input) names, in the order it names them. */
+export function referencesIn(value: unknown): Reference[] {
+  const out: Reference[] = []
+  collect(value, out)
+  return out
+}
+
 const live = (events: Conversation.Event[]) => events.filter((e) => !e.discarded)
 
 /**
