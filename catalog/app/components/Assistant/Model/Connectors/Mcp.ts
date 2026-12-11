@@ -89,7 +89,7 @@ export type McpContent =
 export interface McpToolResult {
   content: McpContent[]
   isError?: boolean
-  structuredContent?: Record<string, unknown>
+  structuredContent?: unknown
 }
 
 export interface McpResourceContents {
@@ -266,9 +266,8 @@ const ToolsListResponseSchema = Eff.Schema.Struct({
 const McpToolResultSchema = Eff.Schema.Struct({
   content: Eff.Schema.Array(McpContentSchema),
   isError: Eff.Schema.optional(Eff.Schema.Boolean),
-  structuredContent: Eff.Schema.optional(
-    Eff.Schema.Record({ key: Eff.Schema.String, value: Eff.Schema.Unknown }),
-  ),
+  // Unchecked here: a malformed one is dropped, not fatal to the call.
+  structuredContent: Eff.Schema.optional(Eff.Schema.Unknown),
 })
 
 const McpResourceContentsSchema = Eff.Schema.Struct({
@@ -606,7 +605,9 @@ const adaptResult = (r: McpToolResult): Tool.Result =>
   Tool.Result({
     status: r.isError ? 'error' : 'success',
     content: r.content.map(mapContent),
-    ...(r.structuredContent && { structured: r.structuredContent }),
+    ...(Eff.Predicate.isRecord(r.structuredContent) && {
+      structured: r.structuredContent,
+    }),
   })
 
 /**
