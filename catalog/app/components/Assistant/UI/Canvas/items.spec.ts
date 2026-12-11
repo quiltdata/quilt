@@ -213,7 +213,7 @@ describe('components/Assistant/UI/Canvas/items', () => {
         }),
       ]),
     )
-    expect(items.map((i) => i.key)).toEqual(['c3', 'q1'])
+    expect(items.map((i) => i.key)).toEqual(['c1', 'q1'])
     expect(items[0]).toMatchObject({ _tag: 'Chart', title: 'By month, stacked' })
   })
 
@@ -245,5 +245,48 @@ describe('components/Assistant/UI/Canvas/items', () => {
         ref: { kind: 'object', bucket: 'b', key: 'data/a.csv' },
       }),
     ])
+  })
+
+  it("reads a text-only server's running result as running, and merges its polls", () => {
+    const stillRunning = Tool.succeed(
+      text(
+        'Query still running (execution_id: "x9").\nUse athena_query_results(execution_id="x9") to check status and fetch results.',
+      ),
+    )
+    const items = canvasItems(
+      idle([
+        done('t1', 'platform__athena_query', { sql: 'SELECT 1' }, stillRunning),
+        done(
+          't2',
+          'platform__athena_query_results',
+          { execution_id: 'x9' },
+          stillRunning,
+        ),
+      ]),
+    )
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ key: 't1', status: 'running', executionId: 'x9' })
+  })
+
+  it('keeps a revised chart the item it revises', () => {
+    const shown = Tool.succeed(text('Shown'))
+    const items = canvasItems(
+      idle([
+        done('c1', 'canvas_show', { title: 'v1', kind: 'fact', spec: 'a' }, shown),
+        done(
+          'c2',
+          'canvas_show',
+          { title: 'v2', kind: 'fact', spec: 'b', replaces: 'c1' },
+          shown,
+        ),
+        done(
+          'c3',
+          'canvas_show',
+          { title: 'v3', kind: 'fact', spec: 'c', replaces: 'c2' },
+          shown,
+        ),
+      ]),
+    )
+    expect(items).toMatchObject([{ key: 'c1', ids: ['c1', 'c2', 'c3'], title: 'v3' }])
   })
 })

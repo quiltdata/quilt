@@ -125,4 +125,20 @@ describe('components/Assistant/UI/Canvas/feedback', () => {
       expect(out[1]).toMatchObject({ sql: 'SELECT 9' })
     })
   })
+
+  it('escapes a title so it neither breaks the tag nor the chip', () => {
+    const title = 'Rows by "region" > 3 </canvas-item><x>'
+    const chart = {
+      _tag: 'Chart' as const,
+      key: 'c1',
+      ids: ['c1'],
+      title,
+      kind: 'fact' as const,
+      spec: 'x',
+      timestamp: new Date(0),
+    }
+    const m = itemMessage(chart)
+    expect(m.split('</canvas-item>')).toHaveLength(2)
+    expect(splitUserMessage(`${m}\n\nwhy?`)).toEqual({ items: [title], text: 'why?' })
+  })
 })

@@ -54,18 +54,23 @@ export type CanvasShowInput = typeof CanvasShowSchema.Type
 // Big enough for any hand-written spec; inline rows past it belong in a query.
 export const MAX_SPEC_CHARS = 100_000
 
+// `url` and `href` reach the network; `usermeta` carries `embedOptions`,
+// which vega-embed merges over the canvas's own and would turn its source
+// view and editor link (a URL of the spec's choosing) back on.
+const UNSAFE = new Set(['url', 'href', 'usermeta'])
+
 /**
- * A Vega-Lite spec with every way to reach the network removed: `url` data
- * sources anywhere in it (layers, lookups, datasets) and `href` encodings. The
- * loader the canvas renders with refuses requests besides; this keeps a spec
- * that tried one from failing for a reason the user can't see.
+ * A Vega-Lite spec with every way out of the chart removed, however deep:
+ * `url` data sources (layers, lookups, datasets), `href` encodings and
+ * `usermeta`. The loader the canvas renders with refuses requests besides;
+ * this keeps a spec that tried one from failing for a reason the user can't see.
  */
 export function sanitize(spec: unknown): unknown {
   if (Array.isArray(spec)) return spec.map(sanitize)
   if (!spec || typeof spec !== 'object') return spec
   return Object.fromEntries(
     Object.entries(spec as Record<string, unknown>)
-      .filter(([k]) => k !== 'url' && k !== 'href')
+      .filter(([k]) => !UNSAFE.has(k))
       .map(([k, v]) => [k, sanitize(v)]),
   )
 }
@@ -77,7 +82,10 @@ function coerce(value: string | null, column?: AthenaColumn): unknown {
   const type = column?.type ?? ''
   if (NUMERIC.test(type)) {
     const n = Number(value)
-    return Number.isFinite(n) ? n : value
+    // A number only where it is exact: a bigint past 2^53 or a long decimal
+    // stays the string Athena sent rather than round.
+    const digits = value.replace(/[^0-9]/g, '').replace(/^0+/, '').length
+    return Number.isFinite(n) && digits <= 15 ? n : value
   }
   if (/^boolean/i.test(type)) return value === 'true'
   return value

@@ -21,7 +21,16 @@ const MAX_CHARS = 4096
 const escape = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-const attr = (s: string) => JSON.stringify(s)
+// An XML attribute value: nothing in it can end the attribute or the tag.
+const attr = (s: string) =>
+  `"${s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}"`
+
+const unattr = (s: string) =>
+  s
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
 
 export function itemTitle(item: Item) {
   switch (item._tag) {
@@ -156,7 +165,10 @@ export function splitUserMessage(text: string) {
   const items: string[] = []
   let rest = text
   for (let m = LEADING.exec(rest); m; m = LEADING.exec(rest)) {
-    if (m[1] === 'item') items.push(/title="([^"]*)"/.exec(m[2])?.[1] ?? 'Canvas item')
+    if (m[1] === 'item') {
+      const title = /title="([^"]*)"/.exec(m[2])?.[1]
+      items.push(title ? unattr(title) : 'Canvas item')
+    }
     rest = rest.slice(m[0].length)
   }
   return { items, text: rest }
@@ -244,16 +256,16 @@ export function useFeedback(
     [dispatch, idle],
   )
 
-  // A cleared conversation starts a clean canvas: nothing left to note or arrange.
-  const empty = state.events.length === 0
+  // Another conversation, or a cleared one, starts a clean canvas: nothing left
+  // to note or arrange. A conversation is known by its first event.
+  const conversation = state.events[0]?.id ?? ''
   React.useEffect(() => {
-    if (!empty) return
     queue.current = []
     select(null)
     setPinned(new Set())
     setDismissed(new Set())
     setRevisions({})
-  }, [empty])
+  }, [conversation])
 
   const addNote = React.useCallback((action: NoteAction, item: Item) => {
     queue.current.push(note(action, item))
@@ -268,12 +280,17 @@ export function useFeedback(
     [wrapped],
   )
 
+  // Read at the click, not the render: a double click must note pin, then unpin.
+  const pinnedNow = React.useRef(pinned)
+  pinnedNow.current = pinned
   const togglePin = React.useCallback(
     (item: Item) => {
-      addNote(pinned.has(item.key) ? 'unpin' : 'pin', item)
-      setPinned((prev) => toggle(prev, item.key))
+      const next = toggle(pinnedNow.current, item.key)
+      addNote(next.has(item.key) ? 'pin' : 'unpin', item)
+      pinnedNow.current = next
+      setPinned(next)
     },
-    [addNote, pinned],
+    [addNote],
   )
 
   const dismiss = React.useCallback(
@@ -296,9 +313,9 @@ export function useFeedback(
     [addNote],
   )
 
-  // What `canvas_show` binds data against: the items as the user sees them.
+  // What `canvas_show` binds data against: every item, as the user edited it.
   const shown = React.useRef(items)
-  shown.current = arrange(items, { pinned, dismissed, revisions })
+  shown.current = revised(items, revisions)
   const canvasShow = Tool.useMakeTool(
     Chart.CanvasShowSchema,
     (input) =>
@@ -334,34 +351,62 @@ export function useFeedback(
     ],
   })
 
-  return {
-    idle,
-    dispatch: wrapped,
-    send,
-    note: addNote,
-    selected: current ? selected : null,
-    select,
-    pinned,
-    dismissed,
-    togglePin,
-    dismiss,
-    revisions,
-    revise,
-  }
+  const selectedNow = current ? selected : null
+  return React.useMemo(
+    () => ({
+      idle,
+      dispatch: wrapped,
+      send,
+      note: addNote,
+      selected: selectedNow,
+      select,
+      pinned,
+      dismissed,
+      togglePin,
+      dismiss,
+      revisions,
+      revise,
+    }),
+    [
+      idle,
+      wrapped,
+      send,
+      addNote,
+      selectedNow,
+      pinned,
+      dismissed,
+      togglePin,
+      dismiss,
+      revisions,
+      revise,
+    ],
+  )
 }
 
 /** The items as the user has arranged them: dismissed ones gone, pinned ones first, edits applied. */
+/**
+ * Every item with the user's edits applied, dismissed ones included: what a
+ * chart's rows are bound against, so dismissing a query keeps its charts.
+ */
+export function revised(
+  items: Item[],
+  revisions: Feedback['revisions'] | undefined,
+): Item[] {
+  if (!revisions) return items
+  return items.map((i) => {
+    const revision = revisions[i.key]
+    return revision && i._tag === 'Athena' ? { ...i, ...revision } : i
+  })
+}
+
 export function arrange(
   items: Item[],
   feedback: Pick<Feedback, 'pinned' | 'dismissed' | 'revisions'> | undefined,
 ): Item[] {
   if (!feedback) return items
-  const shown = items
-    .filter((i) => !feedback.dismissed.has(i.key))
-    .map((i) => {
-      const revision = feedback.revisions[i.key]
-      return revision && i._tag === 'Athena' ? { ...i, ...revision } : i
-    })
+  const shown = revised(items, feedback.revisions).filter(
+    (i) => !feedback.dismissed.has(i.key),
+  )
   return [
     ...shown.filter((i) => feedback.pinned.has(i.key)),
     ...shown.filter((i) => !feedback.pinned.has(i.key)),

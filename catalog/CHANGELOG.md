@@ -21,6 +21,7 @@ complete sentence without it.
 
 ## Changes
 
+- [Added] In Qurator mode (`qurator-mode` preview), a canvas beside the chat shows Athena queries and their results as they run, charts, diagrams and facts Qurator draws, and previews of the files and packages it reads; the user can edit and re-run a query, send any item back to Qurator with a comment, and save the canvas with the session. The `/qurator` page shows it as a sheet ([#5544](https://github.com/quiltdata/quilt/pull/5544), [#5545](https://github.com/quiltdata/quilt/pull/5545), [#5546](https://github.com/quiltdata/quilt/pull/5546), [#5547](https://github.com/quiltdata/quilt/pull/5547), [#5548](https://github.com/quiltdata/quilt/pull/5548))
 - [Changed] Qurator reads the fixed text of its prompt, and the descriptions and input schemas of its document tools, from the registry's `config.quratorPrompt` instead of keeping its own copy; Qurator needs a registry that serves it ([#5484](https://github.com/quiltdata/quilt/pull/5484))
 - [Added] The `packagePatch` and `packagePatchAsync` GraphQL mutations let API clients change a package without resending its unchanged entries; the catalog UI does not use them ([#5453](https://github.com/quiltdata/quilt/pull/5453))
 - [Added] After an access code is accepted, `/signup/<page>` offers the stack's SSO providers, which grant the code's role, and shows the email form only where password signup is enabled ([#5478](https://github.com/quiltdata/quilt/pull/5478))

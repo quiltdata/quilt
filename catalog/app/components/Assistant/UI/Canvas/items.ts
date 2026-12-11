@@ -40,6 +40,8 @@ export interface AthenaItem {
 export interface ChartItem {
   readonly _tag: 'Chart'
   readonly key: string
+  /** Every `canvas_show` call that made or revised it: any is its id to `replaces`. */
+  readonly ids: readonly string[]
   readonly title: string
   readonly kind: ChartKind
   readonly spec?: unknown
@@ -70,6 +72,9 @@ export const CANVAS_SHOW = 'canvas_show'
 const QUERY = /(^|__)athena_query$/
 const RESULTS = /(^|__)athena_query_results$/
 
+// The MCP server's own words for a query its poll outlived.
+const RUNNING = /^Query still running \(execution_id: "?([^")]+)"?\)/
+
 const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
 
 const resultText = (result: Tool.Result) =>
@@ -83,8 +88,13 @@ function fromResult(result: Tool.Result): Partial<AthenaItem> {
   if (result.status === 'error') return { status: 'failed', text: resultText(result) }
   const s = result.structured
   if (!s || (s.state !== 'succeeded' && s.state !== 'running')) {
-    // A server without structured results: its text is all there is.
-    return { status: 'succeeded', text: resultText(result) }
+    // A server without structured results: its text is all there is, and
+    // only it says whether the query is still running, and as which execution.
+    const text = resultText(result)
+    const running = text && RUNNING.exec(text)
+    return running
+      ? { status: 'running', executionId: running[1] }
+      : { status: 'succeeded', text }
   }
   const where = {
     executionId: str(s.execution_id),
@@ -189,20 +199,25 @@ export function canvasItems(state: Conversation.State): Item[] {
       // Only a shown item: a refused spec went back to the model to correct.
       if (call.result?.status !== 'success') continue
       const replaced = str(call.input.replaces)
-      if (replaced) {
-        const at = charts.findIndex((c) => c.key === replaced)
-        if (at >= 0) charts.splice(at, 1)
-      }
-      charts.push({
+      const at = replaced ? charts.findIndex((c) => c.ids.includes(replaced)) : -1
+      const chart: ChartItem = {
         _tag: 'Chart',
-        key: call.toolUseId,
+        // A revision stays the item it revises: pinned, dismissed or selected
+        // as that one was, where it was.
+        key: at >= 0 ? charts[at].key : call.toolUseId,
+        ids: at >= 0 ? [...charts[at].ids, call.toolUseId] : [call.toolUseId],
         title: str(call.input.title) ?? 'Chart',
         kind: call.input.kind,
         spec: call.input.spec,
         data: call.input.data,
         timestamp: call.timestamp,
-      })
-      order.push(call.toolUseId)
+      }
+      if (at >= 0) {
+        charts[at] = chart
+      } else {
+        charts.push(chart)
+        order.push(call.toolUseId)
+      }
       continue
     }
     if (QUERY.test(call.name)) {

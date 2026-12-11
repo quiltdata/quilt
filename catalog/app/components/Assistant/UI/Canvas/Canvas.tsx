@@ -11,6 +11,7 @@ import {
   useResults,
   useWaitForQueryExecution,
 } from 'containers/Queries/Athena/model/requests'
+import { doQueryResultsContainManifestEntries } from 'containers/Queries/Athena/model/createPackage'
 import * as AthenaModel from 'containers/Queries/Athena/model/utils'
 import * as AWS from 'utils/AWS'
 import * as NamedRoutes from 'utils/NamedRoutes'
@@ -667,6 +668,13 @@ function AthenaCard({ item, feedback }: AthenaCardProps) {
   const closeForm = React.useCallback(() => setForm(null), [])
   const where = [item.database, item.catalog, item.workgroup].filter(Boolean).join(' / ')
   const edited = !!feedback?.revisions[item.key]
+  const entries = React.useMemo(() => {
+    const results = {
+      columns: (item.columns ?? []).map(({ name, type }) => ({ name, type })),
+      rows: toConsoleRows(item.rows),
+    }
+    return doQueryResultsContainManifestEntries(results) ? results : null
+  }, [item.columns, item.rows])
   const console =
     item.executionId && item.workgroup
       ? urls.queriesAthenaExecution(item.workgroup, item.executionId)
@@ -708,6 +716,11 @@ function AthenaCard({ item, feedback }: AthenaCardProps) {
           <M.Button size="small" variant="outlined" component={Link} to={console}>
             Open in Athena
           </M.Button>
+          {entries && (
+            <React.Suspense fallback={<M.CircularProgress size={16} />}>
+              <CreatePackage queryResults={entries} />
+            </React.Suspense>
+          )}
           {feedback && item.status !== 'running' && (
             <M.Button size="small" variant="outlined" onClick={() => setForm('edit')}>
               Edit &amp; re-run
@@ -737,6 +750,10 @@ function AthenaCard({ item, feedback }: AthenaCardProps) {
 // Vega loads with the first chart, not with Qurator.
 const VegaChart = React.lazy(() => import('./VegaChart'))
 
+// The console's own flow, offered where the console offers it: on rows that
+// are package entries (logical key, physical key, size).
+const CreatePackage = React.lazy(() => import('containers/Queries/Athena/CreatePackage'))
+
 interface ChartCardProps {
   item: ChartItem
   items: Item[]
@@ -750,6 +767,10 @@ function ChartCard({ item, items, feedback }: ChartCardProps) {
     () => Chart.resolveData(item.data as Chart.ChartData | undefined, items),
     [item.data, items],
   )
+  const spec = React.useMemo(
+    () => (rows instanceof Error ? null : Chart.vegaSpec(item.spec, rows)),
+    [item.spec, rows],
+  )
   const body = (() => {
     if (rows instanceof Error) {
       return <pre className={cx(classes.text, classes.failed)}>{rows.message}</pre>
@@ -758,7 +779,7 @@ function ChartCard({ item, items, feedback }: ChartCardProps) {
       case 'vega-lite':
         return (
           <React.Suspense fallback={<M.LinearProgress />}>
-            <VegaChart spec={Chart.vegaSpec(item.spec, rows)} />
+            <VegaChart spec={spec} />
           </React.Suspense>
         )
       case 'mermaid':
@@ -969,7 +990,13 @@ export default function Canvas({
   id,
 }: CanvasProps) {
   const classes = useStyles()
-  const items = Feedback.arrange(useItems(state), feedback)
+  const raw = useItems(state)
+  const items = React.useMemo(() => Feedback.arrange(raw, feedback), [raw, feedback])
+  // Charts bind against every query, dismissed ones too.
+  const all = React.useMemo(
+    () => Feedback.revised(raw, feedback?.revisions),
+    [raw, feedback?.revisions],
+  )
   const [view, setView] = useView(items.length > 0)
   // Newest first: a new item lands at the top, which is where the user looks.
   const body = React.useRef<HTMLDivElement>(null)
@@ -1012,7 +1039,7 @@ export default function Canvas({
           <SessionView events={state.events} save={save} />
         ) : items.length ? (
           items.map((item) => (
-            <ItemCard key={item.key} item={item} items={items} feedback={feedback} />
+            <ItemCard key={item.key} item={item} items={all} feedback={feedback} />
           ))
         ) : (
           <M.Typography variant="body2" color="textSecondary">

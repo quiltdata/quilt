@@ -4,7 +4,13 @@ import * as M from '@material-ui/core'
 
 import * as Assistant from 'components/Assistant'
 import * as SessionSave from 'components/Assistant/Model/SessionSave'
-import { useFeedback, useItems, useSheet } from 'components/Assistant/UI/Canvas'
+import {
+  type Feedback,
+  useCanvasFiles,
+  useFeedback,
+  useItems,
+  useSheet,
+} from 'components/Assistant/UI/Canvas'
 import Chat from 'components/Assistant/UI/Chat/Chat'
 import * as InlinePresence from 'components/Assistant/UI/InlinePresence'
 import * as Intercom from 'components/Intercom'
@@ -156,13 +162,18 @@ const useStyles = M.makeStyles((t) => ({
 interface QuratorChatProps {
   api: NonNullable<ReturnType<typeof Assistant.Model.useAssistantAPI>>
   onClose: () => void
+  canvas: CanvasState
   save?: ReturnType<typeof SessionSave.useSessionSave>
 }
 
-function QuratorChat({ api, onClose, save }: QuratorChatProps) {
+interface CanvasState {
+  items: ReturnType<typeof useItems>
+  feedback: Feedback
+}
+
+function QuratorChat({ api, onClose, canvas: { feedback }, save }: QuratorChatProps) {
   // Always single column: the canvas is the sheet behind the header's button.
-  const feedback = useFeedback(api.state, api.dispatch, useItems(api.state))
-  const canvas = useSheet({ state: api.state, save, feedback })
+  const sheet = useSheet({ state: api.state, save, feedback })
   return (
     <>
       {/* The whole API, not a prop list: a Chat prop added on another branch
@@ -173,16 +184,31 @@ function QuratorChat({ api, onClose, save }: QuratorChatProps) {
         composer="compact"
         save={save}
         onClose={onClose}
-        headerActions={canvas.button}
+        headerActions={sheet.button}
       />
-      {canvas.sheet}
+      {sheet.sheet}
     </>
   )
 }
 
 // Its own component so the save hook (bucket list, name check) mounts only with the flag on.
 function QuratorChatWithSave(props: QuratorChatProps) {
-  return <QuratorChat {...props} save={SessionSave.useSessionSave(props.api)} />
+  const files = useCanvasFiles(props.canvas.items, props.canvas.feedback)
+  return <QuratorChat {...props} save={SessionSave.useSessionSave(props.api, files)} />
+}
+
+type CanvasChatProps = Omit<QuratorChatProps, 'canvas' | 'save'> & { saving: boolean }
+
+// The canvas's state outlives its sheet, and the save reads it.
+function QuratorCanvasChat({ saving, ...props }: CanvasChatProps) {
+  const items = useItems(props.api.state)
+  const feedback = useFeedback(props.api.state, props.api.dispatch, items)
+  const canvas = { items, feedback }
+  return saving ? (
+    <QuratorChatWithSave {...props} canvas={canvas} />
+  ) : (
+    <QuratorChat {...props} canvas={canvas} />
+  )
 }
 
 export default function Qurator() {
@@ -207,11 +233,7 @@ export default function Qurator() {
         // Registered presence keeps the global drawer from opening a second copy.
         <InlinePresence.Provide value>
           <div className={classes.chat}>
-            {saving ? (
-              <QuratorChatWithSave api={api} onClose={toCatalog} />
-            ) : (
-              <QuratorChat api={api} onClose={toCatalog} />
-            )}
+            <QuratorCanvasChat api={api} onClose={toCatalog} saving={saving} />
           </div>
         </InlinePresence.Provide>
       ) : (
