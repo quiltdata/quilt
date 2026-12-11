@@ -54,7 +54,9 @@ vi.mock('components/Assistant', () => ({
 
 // The console's grid is the console spec's; here it only shows it got the rows.
 vi.mock('containers/Queries/Athena/Results', () => ({
-  default: ({ rows }: { rows: unknown[] }) => <div data-testid="results">{rows.length}</div>,
+  default: ({ rows }: { rows: unknown[] }) => (
+    <div data-testid="results">{rows.length}</div>
+  ),
 }))
 
 vi.mock('utils/NamedRoutes', () => ({
