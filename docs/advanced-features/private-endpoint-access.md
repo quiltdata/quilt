@@ -141,14 +141,18 @@ panel to ensure that they are functioning.
 ### Previews fail but Markdown renders
 
 This signature — image, PDF, JSON, or tabular previews fail while Markdown
-previews render — means the browser cannot reach the private API Gateway.
-From a machine on the same network as the failing users:
+previews render — usually means the browser cannot reach the private API
+Gateway. From a machine on the same network as the failing users:
 
 1. Open the browser console on a failed preview. The failing request URL
    contains `execute-api`. A DNS error means name resolution (see the
    conditional forwarder above); a timeout means the security group or
-   routing; a `403` means the request reached a public API Gateway address
-   instead of the VPC endpoint.
+   routing. A `403` has two possible causes, so check the response body:
+   an API Gateway authorization message means the request resolved to a
+   public API Gateway address instead of the VPC endpoint, while an
+   S3-shaped error means the request *did* reach the preview service and
+   the Lambda itself was denied access to the object in S3 — fix bucket
+   permissions, not networking.
 2. `nslookup <api-id>.execute-api.<region>.amazonaws.com` — must return the
    endpoint's private IPs, not public ones.
 3. Confirm the stack's `ApiGatewayVPCEndpoint` parameter matches the

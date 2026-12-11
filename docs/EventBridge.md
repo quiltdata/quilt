@@ -62,10 +62,14 @@ Spin up resources only when needed:
 
 ## Multiple Quilt stacks, one bucket
 
-Each Quilt stack must have **its own SNS topic per bucket**. A topic
-subscribed to by two stacks does not reliably deliver every event to both
-consumers' queues, and the gap surfaces later as silently missing search
-results, with nothing in the logs.
+We recommend giving each Quilt stack **its own SNS topic per bucket**. SNS
+itself delivers a copy of every message to each subscribed queue, so a shared
+topic is not inherently broken. The problem is operational: each stack
+manages the subscriptions and permissions on the topic it is registered
+with, so stacks sharing one topic can overwrite each other's configuration
+(for example when one stack re-indexes with "Repair S3 notifications", or is
+updated or deleted), and the gap surfaces later as silently missing search
+results. Separate topics keep each stack's wiring independent.
 
 For example, with a dev and two production stacks attaching the same bucket:
 
