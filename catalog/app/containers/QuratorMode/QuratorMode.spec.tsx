@@ -9,9 +9,10 @@ import * as style from 'constants/style'
 vi.mock('constants/config', () => ({ default: {}, registryUrl: '' }))
 
 // jsdom has no matchMedia, so the shell's breakpoint is driven directly.
-const { media, refs } = vi.hoisted(() => ({
+const { media, refs, conversation } = vi.hoisted(() => ({
   media: { single: false },
   refs: { list: [] as { kind: 'bucket'; bucket: string }[] },
+  conversation: { events: [] as unknown[] },
 }))
 
 // The page's own claim is where the session pane goes; the chat and the shell
@@ -46,7 +47,16 @@ vi.mock('components/Assistant/Model/SessionPackage', async (importOriginal) => (
 }))
 
 vi.mock('components/Assistant', () => ({
-  Model: { useAssistantAPI: () => ({ state: { events: [] } }) },
+  Model: {
+    useAssistantAPI: () => ({ state: { _tag: 'Idle', events: conversation.events } }),
+  },
+}))
+
+// The console's grid is the console spec's; here it only shows it got the rows.
+vi.mock('containers/Queries/Athena/Results', () => ({
+  default: ({ rows }: { rows: unknown[] }) => (
+    <div data-testid="results">{rows.length}</div>
+  ),
 }))
 
 vi.mock('utils/NamedRoutes', () => ({
@@ -57,6 +67,8 @@ vi.mock('utils/NamedRoutes', () => ({
       bucketFile: (b: string, k: string) => `/b/${b}/tree/${k}`,
       bucketPackageDetail: (b: string, n: string) => `/b/${b}/packages/${n}`,
       bucketPackageTree: (b: string, n: string) => `/b/${b}/packages/${n}/tree`,
+      queriesAthena: () => '/queries/athena',
+      queriesAthenaExecution: (wg: string, id: string) => `/queries/athena/${wg}/${id}`,
     },
   }),
 }))
@@ -74,54 +86,94 @@ const page = () => (
 
 const renderPage = () => render(page())
 
+const athenaEvent = {
+  _tag: 'ToolUse',
+  id: 'e1',
+  timestamp: new Date(),
+  toolUseId: 't1',
+  name: 'platform__athena_query',
+  input: { sql: 'SELECT 1' },
+  result: {
+    status: 'success',
+    content: [],
+    structured: {
+      state: 'succeeded',
+      execution_id: 'x1',
+      workgroup: 'wg',
+      columns: [{ name: 'a', type: 'integer' }],
+      rows: [['1']],
+      truncated: false,
+    },
+  },
+}
+
 describe('containers/QuratorMode', () => {
   afterEach(() => {
     cleanup()
     media.single = false
     refs.list = []
+    conversation.events = []
   })
 
-  it('shows the session pane beside the chat on wide screens', () => {
+  it('shows the canvas beside the chat on wide screens, on the session first', () => {
     renderPage()
-    expect(screen.getByLabelText('Session context')).toBeTruthy()
+    expect(screen.getByLabelText('Qurator canvas')).toBeTruthy()
     expect(screen.getByText('Back to catalog view')).toBeTruthy()
-    expect(screen.queryByLabelText(/^Session details/)).toBeNull()
+    expect(screen.getByRole('separator', { name: 'Resize canvas' })).toBeTruthy()
+    expect(screen.getByText('Touched in this session')).toBeTruthy()
+    expect(screen.queryByLabelText(/^Canvas, /)).toBeNull()
   })
 
-  it('keeps the pane behind a header button in single column', () => {
-    media.single = true
-    refs.list = [
-      { kind: 'bucket', bucket: 'a' },
-      { kind: 'bucket', bucket: 'b' },
-    ]
+  it('opens on the items once there are some', () => {
+    conversation.events = [athenaEvent]
     renderPage()
-    expect(screen.queryByLabelText('Session context')).toBeNull()
-    const button = screen.getByLabelText('Session details, 2 touched')
+    expect(screen.getByRole('tab', { name: 'Canvas (1)', selected: true })).toBeTruthy()
+    expect(screen.getByText('Athena query')).toBeTruthy()
+    expect(screen.getByTestId('results').textContent).toBe('1')
+    expect(screen.getByText('Open in Athena').closest('a')?.getAttribute('href')).toBe(
+      '/queries/athena/wg/x1',
+    )
+  })
+
+  it('switches from the session to the items when the first one appears', () => {
+    const { rerender } = renderPage()
+    expect(screen.getByRole('tab', { name: 'Session', selected: true })).toBeTruthy()
+    conversation.events = [athenaEvent]
+    rerender(page())
+    expect(screen.getByRole('tab', { name: 'Canvas (1)', selected: true })).toBeTruthy()
+  })
+
+  it('keeps the canvas behind a header button in single column', () => {
+    media.single = true
+    conversation.events = [athenaEvent]
+    renderPage()
+    expect(screen.queryByLabelText('Qurator canvas')).toBeNull()
+    const button = screen.getByLabelText('Canvas, 1 item')
     expect(screen.getByTestId('chat').contains(button)).toBe(true)
-    expect(button.textContent).toContain('2')
+    expect(button.textContent).toContain('1')
   })
 
-  it('opens the pane as a sheet, without the redundant back button', async () => {
+  it('opens the canvas as a sheet, without the redundant back button', async () => {
     media.single = true
     renderPage()
-    fireEvent.click(screen.getByLabelText(/^Session details/))
-    expect(screen.getByLabelText('Session context')).toBeTruthy()
+    fireEvent.click(screen.getByLabelText(/^Canvas, /))
+    expect(screen.getByLabelText('Qurator canvas')).toBeTruthy()
     expect(screen.getByText('Touched in this session')).toBeTruthy()
     expect(screen.queryByText('Back to catalog view')).toBeNull()
-    fireEvent.click(screen.getByLabelText('Close session details'))
-    await waitFor(() => expect(screen.queryByLabelText('Session context')).toBeNull())
+    fireEvent.click(screen.getByLabelText('Close canvas'))
+    await waitFor(() => expect(screen.queryByLabelText('Qurator canvas')).toBeNull())
   })
 
   // A tablet rotated to wide and back must not find the sheet open by itself.
   it('does not reopen the sheet on a return to single column', async () => {
     media.single = true
     const { rerender } = renderPage()
-    fireEvent.click(screen.getByLabelText(/^Session details/))
+    fireEvent.click(screen.getByLabelText(/^Canvas, /))
     const again = () => rerender(page())
     media.single = false
     again()
     media.single = true
     again()
-    await waitFor(() => expect(screen.queryByLabelText('Session context')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('presentation')).toBeNull())
   })
 })
