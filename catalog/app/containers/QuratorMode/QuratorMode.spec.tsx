@@ -9,10 +9,11 @@ import * as style from 'constants/style'
 vi.mock('constants/config', () => ({ default: {}, registryUrl: '' }))
 
 // jsdom has no matchMedia, so the shell's breakpoint is driven directly.
-const { media, refs, conversation } = vi.hoisted(() => ({
+const { media, refs, conversation, sent } = vi.hoisted(() => ({
   media: { single: false },
   refs: { list: [] as { kind: 'bucket'; bucket: string }[] },
   conversation: { events: [] as unknown[] },
+  sent: { calls: [] as { _tag: string; content?: string }[] },
 }))
 
 // The page's own claim is where the session pane goes; the chat and the shell
@@ -27,14 +28,30 @@ vi.mock('components/Layout', () => ({
   ),
 }))
 
+const chat = vi.hoisted(() => ({ dispatch: null as null | ((a: unknown) => unknown) }))
 vi.mock('components/Assistant/UI/Chat', () => ({
-  default: ({ headerActions }: { headerActions?: React.ReactNode }) => (
-    <div data-testid="chat">{headerActions}</div>
-  ),
+  default: ({
+    headerActions,
+    dispatch,
+  }: {
+    headerActions?: React.ReactNode
+    dispatch: (a: unknown) => unknown
+  }) => {
+    chat.dispatch = dispatch
+    return <div data-testid="chat">{headerActions}</div>
+  },
 }))
 
 vi.mock('components/Assistant/UI/InlinePresence', () => ({
   Provide: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+
+// The page pushes the canvas's context to Qurator; the aggregator is the provider's.
+const pushed = vi.hoisted(() => ({ messages: [] as string[] }))
+vi.mock('components/Assistant/Model/Context', () => ({
+  usePushContext: ({ messages }: { messages?: string[] }) => {
+    pushed.messages = messages ?? []
+  },
 }))
 
 vi.mock('components/Assistant/Model/SessionSave', () => ({
@@ -48,13 +65,40 @@ vi.mock('components/Assistant/Model/SessionPackage', async (importOriginal) => (
 
 vi.mock('components/Assistant', () => ({
   Model: {
-    useAssistantAPI: () => ({ state: { _tag: 'Idle', events: conversation.events } }),
+    useAssistantAPI: () => ({
+      state: { _tag: 'Idle', events: conversation.events },
+      dispatch: (a: { _tag: string; content?: string }) => sent.calls.push(a),
+    }),
   },
+}))
+
+// The catalog's Athena client and the console's hooks run the edited query.
+const athena = vi.hoisted(() => ({ started: [] as unknown[] }))
+vi.mock('utils/AWS', () => ({
+  Athena: {
+    use: () => ({
+      startQueryExecution: (params: unknown) => {
+        athena.started.push(params)
+        return { promise: () => Promise.resolve({ QueryExecutionId: 'x2' }) }
+      },
+    }),
+  },
+}))
+vi.mock('containers/Queries/Athena/model/requests', () => ({
+  useWaitForQueryExecution: (id?: string) => (id ? { id } : null),
+  useResults: (execution: unknown) => ({
+    data: execution
+      ? { columns: [{ name: 'b', type: 'varchar' }], rows: [['x'], ['y']] }
+      : undefined,
+    loadMore: () => {},
+  }),
 }))
 
 // The console's grid is the console spec's; here it only shows it got the rows.
 vi.mock('containers/Queries/Athena/Results', () => ({
-  default: ({ rows }: { rows: unknown[] }) => <div data-testid="results">{rows.length}</div>,
+  default: ({ rows }: { rows: unknown[] }) => (
+    <div data-testid="results">{rows.length}</div>
+  ),
 }))
 
 vi.mock('utils/NamedRoutes', () => ({
@@ -111,6 +155,8 @@ describe('containers/QuratorMode', () => {
     media.single = false
     refs.list = []
     conversation.events = []
+    sent.calls = []
+    athena.started = []
   })
 
   it('shows the canvas beside the chat on wide screens, on the session first', () => {
@@ -126,7 +172,7 @@ describe('containers/QuratorMode', () => {
     conversation.events = [athenaEvent]
     renderPage()
     expect(screen.getByRole('tab', { name: 'Canvas (1)', selected: true })).toBeTruthy()
-    expect(screen.getByText('Athena query')).toBeTruthy()
+    expect(screen.getByText(/^Athena query/)).toBeTruthy()
     expect(screen.getByTestId('results').textContent).toBe('1')
     expect(screen.getByText('Open in Athena').closest('a')?.getAttribute('href')).toBe(
       '/queries/athena/wg/x1',
@@ -173,5 +219,76 @@ describe('containers/QuratorMode', () => {
     media.single = true
     again()
     await waitFor(() => expect(screen.queryByRole('presentation')).toBeNull())
+  })
+
+  it('sends an item to Qurator with the comment, as a message of its own', () => {
+    conversation.events = [athenaEvent]
+    renderPage()
+    fireEvent.click(screen.getByText('Send to Qurator'))
+    fireEvent.change(screen.getByLabelText('Comment for Qurator'), {
+      target: { value: 'chart this by month' },
+    })
+    fireEvent.click(screen.getByText('Send'))
+    expect(sent.calls).toHaveLength(1)
+    const { content } = sent.calls[0]
+    expect(content).toMatch(/^<canvas-item id="t1" kind="athena-query"/)
+    expect(content).toContain('<sql>\nSELECT 1\n</sql>')
+    expect(content).toMatch(/\n\nchart this by month$/)
+  })
+
+  it('tells Qurator about a dismissal on the next message, not before', () => {
+    conversation.events = [athenaEvent]
+    renderPage()
+    fireEvent.click(screen.getByLabelText('Dismiss query'))
+    expect(screen.queryByText(/^Athena query/)).toBeNull()
+    expect(sent.calls).toHaveLength(0)
+    chat.dispatch!({ _tag: 'Ask', content: 'what next?' })
+    expect(sent.calls[0].content).toMatch(
+      /^<canvas-note action="dismiss" item="t1"[\s\S]*<\/canvas-note>\n\nwhat next\?$/,
+    )
+    chat.dispatch!({ _tag: 'Ask', content: 'and then?' })
+    expect(sent.calls[1].content).toBe('and then?')
+  })
+
+  it('names the selected item to Qurator as context', () => {
+    conversation.events = [athenaEvent]
+    renderPage()
+    expect(pushed.messages.some((m) => m.startsWith('<canvas-selection'))).toBe(false)
+    fireEvent.click(screen.getByText(/^Athena query/))
+    expect(pushed.messages).toContain(
+      '<canvas-selection id="t1" title="Athena query t1" />',
+    )
+  })
+
+  it('refuses to re-run an edit that would write', () => {
+    conversation.events = [athenaEvent]
+    renderPage()
+    fireEvent.click(screen.getByText('Edit & re-run'))
+    fireEvent.change(screen.getByLabelText('Query'), {
+      target: { value: 'DROP TABLE t' },
+    })
+    fireEvent.click(screen.getByText('Run'))
+    expect(screen.getByText(/^Only read-only SQL runs here/)).toBeTruthy()
+    expect(athena.started).toHaveLength(0)
+  })
+
+  it('re-runs an edit as the user and tells Qurator on the next message', async () => {
+    conversation.events = [athenaEvent]
+    renderPage()
+    fireEvent.click(screen.getByText('Edit & re-run'))
+    fireEvent.change(screen.getByLabelText('Query'), {
+      target: { value: 'SELECT b FROM t' },
+    })
+    fireEvent.click(screen.getByText('Run'))
+    await waitFor(() => expect(screen.getByText('Edited')).toBeTruthy())
+    expect(athena.started).toEqual([
+      expect.objectContaining({ QueryString: 'SELECT b FROM t', WorkGroup: 'wg' }),
+    ])
+    expect(screen.getByTestId('results').textContent).toBe('2')
+    expect(sent.calls).toHaveLength(0)
+    chat.dispatch!({ _tag: 'Ask', content: 'ok' })
+    expect(sent.calls[0].content).toMatch(/^<canvas-note action="rerun" item="t1"/)
+    expect(sent.calls[0].content).toContain('<sql>\nSELECT b FROM t\n</sql>')
+    expect(sent.calls[0].content?.match(/<canvas-note/g)).toHaveLength(1)
   })
 })

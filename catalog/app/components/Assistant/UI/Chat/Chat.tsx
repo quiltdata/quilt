@@ -17,6 +17,7 @@ import * as Model from '../../Model'
 
 import DevTools from './DevTools'
 import Input from './Input'
+import * as Feedback from '../Canvas/feedback'
 import Composer from '../Composer/Composer'
 import type { SessionSave } from '../../Model/SessionSave'
 import { InstructionsPanel, InstructionsToggles, type Layer } from './Instructions'
@@ -274,6 +275,38 @@ type MessageEventProps = ConversationDispatchProps &
   ConversationStateProps &
   ReturnType<typeof Model.Conversation.Event.Message>
 
+const useUserTextStyles = M.makeStyles((t) => ({
+  items: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: `${t.spacing(0.5)}px`,
+    marginBottom: t.spacing(0.5),
+  },
+}))
+
+/** What the user wrote, with the canvas items it sends named, not spelled out. */
+function UserText({ text }: { text: string }) {
+  const classes = useUserTextStyles()
+  const message = React.useMemo(() => Feedback.splitUserMessage(text), [text])
+  return (
+    <>
+      {message.items.length > 0 && (
+        <div className={classes.items}>
+          {message.items.map((title, i) => (
+            <M.Chip
+              key={i}
+              size="small"
+              icon={<M.Icon fontSize="small">storage</M.Icon>}
+              label={title}
+            />
+          ))}
+        </div>
+      )}
+      {message.text && <Markdown data={message.text} />}
+    </>
+  )
+}
+
 export function MessageEvent({
   state,
   id,
@@ -301,7 +334,12 @@ export function MessageEvent({
       timestamp={timestamp}
     >
       {Model.Content.MessageContentBlock.$match(content, {
-        Text: ({ text }) => <Markdown data={text} processLink={processAssistantLink} />,
+        Text: ({ text }) =>
+          role === 'user' ? (
+            <UserText text={text} />
+          ) : (
+            <Markdown data={text} processLink={processAssistantLink} />
+          ),
         Image: ({ format }) => `${format} image`,
         Document: ({ name, format }) => `${format} document "${name}"`,
       })}
