@@ -94,6 +94,14 @@ vi.mock('containers/Queries/Athena/model/requests', () => ({
   }),
 }))
 
+vi.mock('components/Preview', () => ({
+  CONTEXT: { LISTING: 'listing' },
+  Load: ({ handle }: { handle: { bucket: string; key: string } }) => (
+    <div data-testid="preview">{`${handle.bucket}/${handle.key}`}</div>
+  ),
+  Display: () => null,
+}))
+
 vi.mock('components/Assistant/UI/Canvas/VegaChart', () => ({
   default: ({ spec }: { spec: { data?: { values: unknown[] } } }) => (
     <div data-testid="vega">{spec.data?.values.length}</div>
@@ -321,5 +329,25 @@ describe('containers/QuratorMode', () => {
     expect(screen.getByText('By a')).toBeTruthy()
     expect((await screen.findByTestId('vega')).textContent).toBe('1')
     expect(screen.getByText('From Athena query t1')).toBeTruthy()
+  })
+
+  it('previews a file Qurator read, with a way to open it', () => {
+    conversation.events = [
+      {
+        _tag: 'ToolUse',
+        id: 'e3',
+        timestamp: new Date(),
+        toolUseId: 'r1',
+        name: 'platform__object_read',
+        input: { uri: 's3://b/data/a.csv' },
+        result: { status: 'success', content: [] },
+      },
+    ]
+    renderPage()
+    expect(screen.getByText('a.csv')).toBeTruthy()
+    expect(screen.getByTestId('preview').textContent).toBe('b/data/a.csv')
+    expect(screen.getByText('Open file').closest('a')?.getAttribute('href')).toBe(
+      '/b/b/tree/data/a.csv',
+    )
   })
 })

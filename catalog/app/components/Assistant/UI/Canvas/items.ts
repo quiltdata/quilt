@@ -1,4 +1,5 @@
 import type * as Conversation from '../../Model/Conversation'
+import * as SessionPackage from '../../Model/SessionPackage'
 import type * as Tool from '../../Model/Tool'
 
 import type { ChartData, ChartKind } from './chart'
@@ -46,7 +47,22 @@ export interface ChartItem {
   readonly timestamp: Date
 }
 
-export type Item = AthenaItem | ChartItem
+export type PreviewRef = Exclude<SessionPackage.Reference, { kind: 'bucket' }>
+
+/** A file or package Qurator read, previewed as the catalog shows it. */
+export interface PreviewItem {
+  readonly _tag: 'Preview'
+  readonly key: string
+  readonly ref: PreviewRef
+  readonly timestamp: Date
+}
+
+export type Item = AthenaItem | ChartItem | PreviewItem
+
+// Tools that read one thing. A search or a listing touches many; the session
+// view lists those.
+const READS =
+  /(^|__)(object_read|catalog_preview|s3_object_info|package_browse|package_revision)$/
 
 /** The catalog's own tool, so unprefixed. */
 export const CANVAS_SHOW = 'canvas_show'
@@ -154,8 +170,21 @@ function calls(state: Conversation.State): Call[] {
 export function canvasItems(state: Conversation.State): Item[] {
   const items: AthenaItem[] = []
   const charts: ChartItem[] = []
+  const previews: PreviewItem[] = []
   const order: string[] = []
   for (const call of calls(state)) {
+    if (READS.test(call.name)) {
+      if (call.result?.status !== 'success') continue
+      SessionPackage.referencesIn(call.input).forEach((ref) => {
+        if (ref.kind === 'bucket') return
+        const key = `preview:${SessionPackage.referenceId(ref)}`
+        // First read places it; reading it again doesn't move it.
+        if (previews.some((p) => p.key === key)) return
+        previews.push({ _tag: 'Preview', key, ref, timestamp: call.timestamp })
+        order.push(key)
+      })
+      continue
+    }
     if (call.name === CANVAS_SHOW) {
       // Only a shown item: a refused spec went back to the model to correct.
       if (call.result?.status !== 'success') continue
@@ -214,6 +243,8 @@ export function canvasItems(state: Conversation.State): Item[] {
       }
     }
   }
-  const byKey = new Map<string, Item>([...items, ...charts].map((i) => [i.key, i]))
+  const byKey = new Map<string, Item>(
+    [...items, ...charts, ...previews].map((i) => [i.key, i]),
+  )
   return order.flatMap((k) => byKey.get(k) ?? []).reverse()
 }

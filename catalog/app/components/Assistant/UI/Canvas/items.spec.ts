@@ -216,4 +216,34 @@ describe('components/Assistant/UI/Canvas/items', () => {
     expect(items.map((i) => i.key)).toEqual(['c3', 'q1'])
     expect(items[0]).toMatchObject({ _tag: 'Chart', title: 'By month, stacked' })
   })
+
+  it('previews each file or package a read names, once, in first-read order', () => {
+    const ok = Tool.succeed(text('ok'))
+    const items = canvasItems(
+      idle([
+        done('r1', 'platform__object_read', { uri: 's3://b/data/a.csv' }, ok),
+        done('r2', 'platform__search_objects', { query: 'ext:.csv' }, ok),
+        done('r3', 'platform__package_browse', { bucket: 'b', name: 'team/pkg' }, ok),
+        done('r4', 'catalog_preview', { s3_uri: 's3://b/data/a.csv' }, ok),
+        done(
+          'r5',
+          'platform__object_read',
+          { uri: 's3://b/gone' },
+          Tool.fail(text('404')),
+        ),
+        done('r6', 'platform__bucket_list', {}, ok),
+      ]),
+    )
+    expect(items).toEqual([
+      expect.objectContaining({
+        _tag: 'Preview',
+        ref: { kind: 'package', bucket: 'b', name: 'team/pkg' },
+      }),
+      expect.objectContaining({
+        _tag: 'Preview',
+        key: 'preview:s3://b/data/a.csv',
+        ref: { kind: 'object', bucket: 'b', key: 'data/a.csv' },
+      }),
+    ])
+  })
 })

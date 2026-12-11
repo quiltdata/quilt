@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import * as M from '@material-ui/core'
 
 import Markdown from 'components/Markdown'
+import * as Preview from 'components/Preview'
 import Results from 'containers/Queries/Athena/Results'
 import type { QueryExecution } from 'containers/Queries/Athena/model/requests'
 import {
@@ -21,7 +22,13 @@ import { title as toolTitle } from '../../Model/Tool'
 
 import * as Feedback from './feedback'
 import * as Chart from './chart'
-import { canvasItems, type AthenaItem, type ChartItem, type Item } from './items'
+import {
+  canvasItems,
+  type AthenaItem,
+  type ChartItem,
+  type Item,
+  type PreviewItem,
+} from './items'
 
 export const useItems = (state: Conversation.State) =>
   React.useMemo(() => canvasItems(state), [state])
@@ -257,6 +264,10 @@ const useCardStyles = M.makeStyles((t) => ({
   results: {
     // The console's grid pads itself for a page; on a card the card does.
     '& > .MuiPaper-root': { boxShadow: 'none', padding: 0 },
+  },
+  preview: {
+    maxHeight: t.spacing(50),
+    overflow: 'auto',
   },
   actions: {
     display: 'flex',
@@ -808,6 +819,97 @@ function RowsTable({ rows }: { rows: Chart.Rows }) {
   )
 }
 
+const renderPreviewMessage = ({
+  heading,
+  body,
+  action,
+}: {
+  heading?: React.ReactNode
+  body?: React.ReactNode
+  action?: React.ReactNode
+}) => (
+  <div>
+    {!!heading && <M.Typography variant="body2">{heading}</M.Typography>}
+    {!!body && (
+      <M.Typography variant="body2" color="textSecondary">
+        {body}
+      </M.Typography>
+    )}
+    {action}
+  </div>
+)
+
+const renderPreviewAction = ({ label, ...rest }: { label: React.ReactNode }) => (
+  <M.Button variant="outlined" size="small" {...rest}>
+    {label}
+  </M.Button>
+)
+
+/** The catalog's own preview of a file, as a listing shows it. */
+function FilePreview({ bucket, objectKey }: { bucket: string; objectKey: string }) {
+  const classes = useCardStyles()
+  const handle = React.useMemo(() => ({ bucket, key: objectKey }), [bucket, objectKey])
+  return (
+    <div className={classes.preview}>
+      <Preview.Load handle={handle} options={{ context: Preview.CONTEXT.LISTING }}>
+        {(data: unknown) => (
+          <Preview.Display
+            data={data}
+            noDownload={undefined}
+            renderContents={(children: any) => (<>{children}</>) as $TSFixMe}
+            renderProgress={() => <M.LinearProgress />}
+            renderMessage={renderPreviewMessage}
+            renderAction={renderPreviewAction}
+            onData={undefined}
+            props={undefined}
+          />
+        )}
+      </Preview.Load>
+    </div>
+  )
+}
+
+interface PreviewCardProps {
+  item: PreviewItem
+  feedback?: Feedback.Feedback
+}
+
+function PreviewCard({ item, feedback }: PreviewCardProps) {
+  const classes = useCardStyles()
+  const { urls } = NamedRoutes.use()
+  const [sending, setSending] = React.useState(false)
+  const { ref } = item
+  const [to, where] =
+    ref.kind === 'package'
+      ? [urls.bucketPackageDetail(ref.bucket, ref.name), `${ref.bucket} / ${ref.name}`]
+      : [urls.bucketFile(ref.bucket, ref.key), `${ref.bucket}/${ref.key}`]
+  return (
+    <Card
+      item={item}
+      feedback={feedback}
+      icon={ref.kind === 'package' ? 'inventory_2' : 'insert_drive_file'}
+      noun={ref.kind === 'package' ? 'package' : 'file'}
+    >
+      <div className={classes.where}>{where}</div>
+      {ref.kind === 'object' && <FilePreview bucket={ref.bucket} objectKey={ref.key} />}
+      {sending && feedback ? (
+        <Send item={item} feedback={feedback} onClose={() => setSending(false)} />
+      ) : (
+        <div className={classes.actions}>
+          <M.Button size="small" variant="outlined" component={Link} to={to}>
+            {ref.kind === 'package' ? 'Open package' : 'Open file'}
+          </M.Button>
+          {feedback && (
+            <M.Button size="small" variant="outlined" onClick={() => setSending(true)}>
+              Send to Qurator
+            </M.Button>
+          )}
+        </div>
+      )}
+    </Card>
+  )
+}
+
 interface ItemCardProps {
   item: Item
   items: Item[]
@@ -815,11 +917,14 @@ interface ItemCardProps {
 }
 
 function ItemCard({ item, items, feedback }: ItemCardProps) {
-  return item._tag === 'Athena' ? (
-    <AthenaCard item={item} feedback={feedback} />
-  ) : (
-    <ChartCard item={item} items={items} feedback={feedback} />
-  )
+  switch (item._tag) {
+    case 'Athena':
+      return <AthenaCard item={item} feedback={feedback} />
+    case 'Chart':
+      return <ChartCard item={item} items={items} feedback={feedback} />
+    case 'Preview':
+      return <PreviewCard item={item} feedback={feedback} />
+  }
 }
 
 type View = 'canvas' | 'session'
@@ -915,7 +1020,7 @@ export default function Canvas({
           ))
         ) : (
           <M.Typography variant="body2" color="textSecondary">
-            Queries Qurator runs show up here as they run.
+            Queries, charts and files Qurator works on show up here as it works.
           </M.Typography>
         )}
       </div>
