@@ -208,6 +208,8 @@ export interface SessionInfo {
   bucket: string
   /** Off, tool result bodies stay out: they can hold another bucket's data. */
   includeResults: boolean
+  /** Files the page adds beside the session's own, for the README to list. */
+  extra?: readonly { path: string; about: string }[]
 }
 
 /**
@@ -345,6 +347,7 @@ export function toReadme(events: Conversation.Event[], info: SessionInfo) {
     '',
     '- `transcript.md`: the conversation, readable',
     `- \`session.json\`: every event, replayable (\`${FORMAT}\`)`,
+    ...(info.extra ?? []).map(({ path, about }) => `- \`${path}\`: ${about}`),
     '',
     ...(refs.length
       ? ['## Touched in this session', '', ...refs.map((r) => `- \`${refId(r)}\``), '']

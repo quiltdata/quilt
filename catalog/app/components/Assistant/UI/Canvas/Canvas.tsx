@@ -11,6 +11,7 @@ import {
   useResults,
   useWaitForQueryExecution,
 } from 'containers/Queries/Athena/model/requests'
+import { doQueryResultsContainManifestEntries } from 'containers/Queries/Athena/model/createPackage'
 import * as AthenaModel from 'containers/Queries/Athena/model/utils'
 import * as AWS from 'utils/AWS'
 import * as NamedRoutes from 'utils/NamedRoutes'
@@ -667,6 +668,13 @@ function AthenaCard({ item, feedback }: AthenaCardProps) {
   const closeForm = React.useCallback(() => setForm(null), [])
   const where = [item.database, item.catalog, item.workgroup].filter(Boolean).join(' / ')
   const edited = !!feedback?.revisions[item.key]
+  const entries = React.useMemo(() => {
+    const results = {
+      columns: (item.columns ?? []).map(({ name, type }) => ({ name, type })),
+      rows: toConsoleRows(item.rows),
+    }
+    return doQueryResultsContainManifestEntries(results) ? results : null
+  }, [item.columns, item.rows])
   const console =
     item.executionId && item.workgroup
       ? urls.queriesAthenaExecution(item.workgroup, item.executionId)
@@ -708,6 +716,11 @@ function AthenaCard({ item, feedback }: AthenaCardProps) {
           <M.Button size="small" variant="outlined" component={Link} to={console}>
             Open in Athena
           </M.Button>
+          {entries && (
+            <React.Suspense fallback={<M.CircularProgress size={16} />}>
+              <CreatePackage queryResults={entries} />
+            </React.Suspense>
+          )}
           {feedback && item.status !== 'running' && (
             <M.Button size="small" variant="outlined" onClick={() => setForm('edit')}>
               Edit &amp; re-run
@@ -736,6 +749,10 @@ function AthenaCard({ item, feedback }: AthenaCardProps) {
 
 // Vega loads with the first chart, not with Qurator.
 const VegaChart = React.lazy(() => import('./VegaChart'))
+
+// The console's own flow, offered where the console offers it: on rows that
+// are package entries (logical key, physical key, size).
+const CreatePackage = React.lazy(() => import('containers/Queries/Athena/CreatePackage'))
 
 interface ChartCardProps {
   item: ChartItem

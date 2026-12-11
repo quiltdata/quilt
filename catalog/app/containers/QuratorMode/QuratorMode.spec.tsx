@@ -94,6 +94,10 @@ vi.mock('containers/Queries/Athena/model/requests', () => ({
   }),
 }))
 
+vi.mock('containers/Queries/Athena/CreatePackage', () => ({
+  default: () => <button type="button">Create package</button>,
+}))
+
 vi.mock('components/Preview', () => ({
   CONTEXT: { LISTING: 'listing' },
   Load: ({ handle }: { handle: { bucket: string; key: string } }) => (
@@ -349,5 +353,30 @@ describe('containers/QuratorMode', () => {
     expect(screen.getByText('Open file').closest('a')?.getAttribute('href')).toBe(
       '/b/b/tree/data/a.csv',
     )
+  })
+
+  it("offers the console's Create package only on rows that are package entries", async () => {
+    conversation.events = [athenaEvent]
+    const { rerender } = renderPage()
+    expect(screen.queryByText('Create package')).toBeNull()
+    conversation.events = [
+      {
+        ...athenaEvent,
+        result: {
+          ...athenaEvent.result,
+          structured: {
+            ...athenaEvent.result.structured,
+            columns: [
+              { name: 'logical_key', type: 'varchar' },
+              { name: 'physical_key', type: 'varchar' },
+              { name: 'size', type: 'bigint' },
+            ],
+            rows: [['a.csv', 's3://b/a.csv', '3']],
+          },
+        },
+      },
+    ]
+    rerender(page())
+    expect(await screen.findByText('Create package')).toBeTruthy()
   })
 })

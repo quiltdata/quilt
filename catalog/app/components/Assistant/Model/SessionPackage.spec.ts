@@ -98,6 +98,14 @@ describe('components/Assistant/Model/SessionPackage', () => {
     expect(readme).toContain('1 other bucket(s)')
   })
 
+  it("lists a page's own files in the README", () => {
+    const readme = SessionPackage.toReadme(events, {
+      ...info,
+      extra: [{ path: 'canvas/queries/01.sql', about: 'an Athena query, as last run' }],
+    })
+    expect(readme).toContain('- `canvas/queries/01.sql`: an Athena query, as last run')
+  })
+
   it('removes presigned URLs from inputs and results', () => {
     const url = 'https://b.s3.amazonaws.com/k?X-Amz-Signature=abc123&X-Amz-Credential=xyz'
     const e = [

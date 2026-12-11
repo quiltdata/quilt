@@ -5,7 +5,12 @@ import * as M from '@material-ui/core'
 
 import * as Assistant from 'components/Assistant'
 import * as SessionSave from 'components/Assistant/Model/SessionSave'
-import Canvas, { useFeedback, useItems, useSheet } from 'components/Assistant/UI/Canvas'
+import Canvas, {
+  useCanvasFiles,
+  useFeedback,
+  useItems,
+  useSheet,
+} from 'components/Assistant/UI/Canvas'
 import Chat from 'components/Assistant/UI/Chat'
 import * as InlinePresence from 'components/Assistant/UI/InlinePresence'
 import Resizer from 'components/Assistant/UI/Resizer'
@@ -81,11 +86,11 @@ function Workspace({
     () => history.push(from ?? urls.home()),
     [history, from, urls],
   )
-  const save = SessionSave.useSessionSave(api)
-  // Single column has no room for the canvas beside the chat.
-  const single = useCompactShell()
   const items = useItems(api.state)
   const feedback = useFeedback(api.state, api.dispatch, items)
+  const save = SessionSave.useSessionSave(api, useCanvasFiles(items, feedback))
+  // Single column has no room for the canvas beside the chat.
+  const single = useCompactShell()
   const sheet = useSheet({ state: api.state, save, feedback, enabled: single })
   const root = React.useRef<HTMLDivElement>(null)
   const [width, setWidth] = React.useState(loadWidth)
