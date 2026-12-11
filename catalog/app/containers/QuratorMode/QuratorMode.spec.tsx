@@ -94,6 +94,12 @@ vi.mock('containers/Queries/Athena/model/requests', () => ({
   }),
 }))
 
+vi.mock('components/Assistant/UI/Canvas/VegaChart', () => ({
+  default: ({ spec }: { spec: { data?: { values: unknown[] } } }) => (
+    <div data-testid="vega">{spec.data?.values.length}</div>
+  ),
+}))
+
 // The console's grid is the console spec's; here it only shows it got the rows.
 vi.mock('containers/Queries/Athena/Results', () => ({
   default: ({ rows }: { rows: unknown[] }) => (
@@ -290,5 +296,30 @@ describe('containers/QuratorMode', () => {
     expect(sent.calls[0].content).toMatch(/^<canvas-note action="rerun" item="t1"/)
     expect(sent.calls[0].content).toContain('<sql>\nSELECT b FROM t\n</sql>')
     expect(sent.calls[0].content?.match(/<canvas-note/g)).toHaveLength(1)
+  })
+
+  it("draws a chart bound to a query's rows", async () => {
+    conversation.events = [
+      athenaEvent,
+      {
+        _tag: 'ToolUse',
+        id: 'e2',
+        timestamp: new Date(),
+        toolUseId: 'c1',
+        name: 'canvas_show',
+        input: {
+          title: 'By a',
+          kind: 'vega-lite',
+          spec: { mark: 'bar' },
+          data: { from: 't1' },
+        },
+        result: { status: 'success', content: [] },
+      },
+    ]
+    renderPage()
+    expect(screen.getByRole('tab', { name: 'Canvas (2)', selected: true })).toBeTruthy()
+    expect(screen.getByText('By a')).toBeTruthy()
+    expect((await screen.findByTestId('vega')).textContent).toBe('1')
+    expect(screen.getByText('From Athena query t1')).toBeTruthy()
   })
 })

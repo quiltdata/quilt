@@ -20,7 +20,14 @@ import type * as SessionSave from '../../Model/SessionSave'
 import { title as toolTitle } from '../../Model/Tool'
 
 import * as Feedback from './feedback'
-import { canvasItems, type AthenaColumn, type AthenaItem, type Item } from './items'
+import * as Chart from './chart'
+import {
+  canvasItems,
+  type AthenaColumn,
+  type AthenaItem,
+  type ChartItem,
+  type Item,
+} from './items'
 
 export const useItems = (state: Conversation.State) =>
   React.useMemo(() => canvasItems(state), [state])
@@ -509,7 +516,7 @@ function Editor({ item, feedback, onClose }: EditorProps) {
 }
 
 interface SendProps {
-  item: AthenaItem
+  item: Item
   feedback: Feedback.Feedback
   onClose: () => void
 }
@@ -554,26 +561,23 @@ function Send({ item, feedback, onClose }: SendProps) {
   )
 }
 
-interface AthenaCardProps {
-  item: AthenaItem
+interface CardProps {
+  item: Item
   feedback?: Feedback.Feedback
+  icon: string
+  /** What the header calls the item in its buttons' labels: "query", "chart". */
+  noun: string
+  status?: React.ReactNode
+  children: React.ReactNode
 }
 
-function AthenaCard({ item, feedback }: AthenaCardProps) {
+/** An item's frame: its title (which selects it), pin, dismiss and collapse. */
+function Card({ item, feedback, icon, noun, status, children }: CardProps) {
   const classes = useCardStyles()
-  const { urls } = NamedRoutes.use()
   const [open, setOpen] = React.useState(true)
-  const [form, setForm] = React.useState<'edit' | 'send' | null>(null)
-  const closeForm = React.useCallback(() => setForm(null), [])
-  const where = [item.database, item.catalog, item.workgroup].filter(Boolean).join(' / ')
   const id = `canvas-${item.key}`
   const selected = feedback?.selected === item.key
   const pinned = !!feedback?.pinned.has(item.key)
-  const edited = !!feedback?.revisions[item.key]
-  const console =
-    item.executionId && item.workgroup
-      ? urls.queriesAthenaExecution(item.workgroup, item.executionId)
-      : urls.queriesAthena()
   return (
     <section
       className={cx(classes.root, selected && classes.selected)}
@@ -581,7 +585,7 @@ function AthenaCard({ item, feedback }: AthenaCardProps) {
     >
       <div className={classes.header}>
         <M.Icon className={classes.icon} aria-hidden>
-          storage
+          {icon}
         </M.Icon>
         {feedback ? (
           <M.ButtonBase
@@ -589,7 +593,7 @@ function AthenaCard({ item, feedback }: AthenaCardProps) {
             id={`${id}-title`}
             onClick={() => feedback.select(selected ? null : item.key)}
             aria-pressed={selected}
-            title={selected ? 'Selected: Qurator reads "this" as this query' : 'Select'}
+            title={selected ? `Selected: Qurator reads "this" as this ${noun}` : 'Select'}
           >
             {Feedback.itemTitle(item)}
           </M.ButtonBase>
@@ -598,8 +602,7 @@ function AthenaCard({ item, feedback }: AthenaCardProps) {
             {Feedback.itemTitle(item)}
           </span>
         )}
-        {edited && <span className={classes.status}>Edited</span>}
-        <AthenaStatusLine item={item} />
+        {status}
         {feedback && (
           <>
             <M.IconButton
@@ -607,7 +610,7 @@ function AthenaCard({ item, feedback }: AthenaCardProps) {
               size="small"
               onClick={() => feedback.togglePin(item)}
               aria-pressed={pinned}
-              aria-label={pinned ? 'Unpin query' : 'Pin query'}
+              aria-label={pinned ? `Unpin ${noun}` : `Pin ${noun}`}
             >
               <M.Icon
                 fontSize="small"
@@ -620,7 +623,7 @@ function AthenaCard({ item, feedback }: AthenaCardProps) {
               className={classes.toggle}
               size="small"
               onClick={() => feedback.dismiss(item)}
-              aria-label="Dismiss query"
+              aria-label={`Dismiss ${noun}`}
             >
               <M.Icon fontSize="small">close</M.Icon>
             </M.IconButton>
@@ -632,60 +635,196 @@ function AthenaCard({ item, feedback }: AthenaCardProps) {
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           aria-controls={`${id}-body`}
-          aria-label={open ? 'Collapse query' : 'Expand query'}
+          aria-label={open ? `Collapse ${noun}` : `Expand ${noun}`}
         >
           <M.Icon fontSize="small">{open ? 'expand_less' : 'expand_more'}</M.Icon>
         </M.IconButton>
       </div>
       {open && (
         <div className={classes.body} id={`${id}-body`}>
-          {form === 'edit' && feedback ? (
-            <Editor item={item} feedback={feedback} onClose={closeForm} />
-          ) : (
-            item.sql && (
-              <div className={classes.sql}>
-                <Markdown data={`\`\`\`sql\n${item.sql}\n\`\`\``} />
-              </div>
-            )
-          )}
-          {where && <div className={classes.where}>{where}</div>}
-          <AthenaRows item={item} />
-          {item.text && (
-            <pre className={cx(classes.text, item.status === 'failed' && classes.failed)}>
-              {item.text}
-            </pre>
-          )}
-          {form === 'send' && feedback && (
-            <Send item={item} feedback={feedback} onClose={closeForm} />
-          )}
-          {!form && (
-            <div className={classes.actions}>
-              <M.Button size="small" variant="outlined" component={Link} to={console}>
-                Open in Athena
-              </M.Button>
-              {feedback && item.status !== 'running' && (
-                <M.Button size="small" variant="outlined" onClick={() => setForm('edit')}>
-                  Edit &amp; re-run
-                </M.Button>
-              )}
-              {feedback && (
-                <M.Button size="small" variant="outlined" onClick={() => setForm('send')}>
-                  Send to Qurator
-                </M.Button>
-              )}
-            </div>
-          )}
+          {children}
         </div>
       )}
     </section>
   )
 }
 
-function ItemCard({ item, feedback }: { item: Item; feedback?: Feedback.Feedback }) {
-  switch (item._tag) {
-    case 'Athena':
-      return <AthenaCard item={item} feedback={feedback} />
-  }
+interface AthenaCardProps {
+  item: AthenaItem
+  feedback?: Feedback.Feedback
+}
+
+function AthenaCard({ item, feedback }: AthenaCardProps) {
+  const classes = useCardStyles()
+  const { urls } = NamedRoutes.use()
+  const [form, setForm] = React.useState<'edit' | 'send' | null>(null)
+  const closeForm = React.useCallback(() => setForm(null), [])
+  const where = [item.database, item.catalog, item.workgroup].filter(Boolean).join(' / ')
+  const edited = !!feedback?.revisions[item.key]
+  const console =
+    item.executionId && item.workgroup
+      ? urls.queriesAthenaExecution(item.workgroup, item.executionId)
+      : urls.queriesAthena()
+  return (
+    <Card
+      item={item}
+      feedback={feedback}
+      icon="storage"
+      noun="query"
+      status={
+        <>
+          {edited && <span className={classes.status}>Edited</span>}
+          <AthenaStatusLine item={item} />
+        </>
+      }
+    >
+      {form === 'edit' && feedback ? (
+        <Editor item={item} feedback={feedback} onClose={closeForm} />
+      ) : (
+        item.sql && (
+          <div className={classes.sql}>
+            <Markdown data={`\`\`\`sql\n${item.sql}\n\`\`\``} />
+          </div>
+        )
+      )}
+      {where && <div className={classes.where}>{where}</div>}
+      <AthenaRows item={item} />
+      {item.text && (
+        <pre className={cx(classes.text, item.status === 'failed' && classes.failed)}>
+          {item.text}
+        </pre>
+      )}
+      {form === 'send' && feedback && (
+        <Send item={item} feedback={feedback} onClose={closeForm} />
+      )}
+      {!form && (
+        <div className={classes.actions}>
+          <M.Button size="small" variant="outlined" component={Link} to={console}>
+            Open in Athena
+          </M.Button>
+          {feedback && item.status !== 'running' && (
+            <M.Button size="small" variant="outlined" onClick={() => setForm('edit')}>
+              Edit &amp; re-run
+            </M.Button>
+          )}
+          {feedback && item.status === 'succeeded' && !!item.rows?.length && (
+            <M.Button
+              size="small"
+              variant="outlined"
+              onClick={() => feedback.send(item, 'Chart this on the canvas.')}
+              disabled={!feedback.idle}
+            >
+              Chart this
+            </M.Button>
+          )}
+          {feedback && (
+            <M.Button size="small" variant="outlined" onClick={() => setForm('send')}>
+              Send to Qurator
+            </M.Button>
+          )}
+        </div>
+      )}
+    </Card>
+  )
+}
+
+// Vega loads with the first chart, not with Qurator.
+const VegaChart = React.lazy(() => import('./VegaChart'))
+
+interface ChartCardProps {
+  item: ChartItem
+  items: Item[]
+  feedback?: Feedback.Feedback
+}
+
+function ChartCard({ item, items, feedback }: ChartCardProps) {
+  const classes = useCardStyles()
+  const [sending, setSending] = React.useState(false)
+  const rows = React.useMemo(
+    () => Chart.resolveData(item.data as Chart.ChartData | undefined, items),
+    [item.data, items],
+  )
+  const body = (() => {
+    if (rows instanceof Error) {
+      return <pre className={cx(classes.text, classes.failed)}>{rows.message}</pre>
+    }
+    switch (item.kind) {
+      case 'vega-lite':
+        return (
+          <React.Suspense fallback={<M.LinearProgress />}>
+            <VegaChart spec={Chart.vegaSpec(item.spec, rows)} />
+          </React.Suspense>
+        )
+      case 'mermaid':
+        return <Markdown data={`\`\`\`mermaid\n${String(item.spec ?? '')}\n\`\`\``} />
+      case 'fact':
+        return <Markdown data={String(item.spec ?? '')} />
+      case 'table':
+        return <RowsTable rows={rows ?? []} />
+      default:
+        return null
+    }
+  })()
+  const bound =
+    item.data && !Array.isArray(item.data)
+      ? items.find((i) => i.key === (item.data as { from: string }).from)
+      : undefined
+  return (
+    <Card
+      item={item}
+      feedback={feedback}
+      icon={
+        item.kind === 'fact'
+          ? 'lightbulb'
+          : item.kind === 'table'
+            ? 'table_chart'
+            : 'insert_chart'
+      }
+      noun={item.kind === 'fact' ? 'fact' : item.kind === 'table' ? 'table' : 'chart'}
+    >
+      {body}
+      {bound && <div className={classes.where}>From {Feedback.itemTitle(bound)}</div>}
+      {sending && feedback ? (
+        <Send item={item} feedback={feedback} onClose={() => setSending(false)} />
+      ) : (
+        feedback && (
+          <div className={classes.actions}>
+            <M.Button size="small" variant="outlined" onClick={() => setSending(true)}>
+              Send to Qurator
+            </M.Button>
+          </div>
+        )
+      )}
+    </Card>
+  )
+}
+
+function RowsTable({ rows }: { rows: Chart.Rows }) {
+  const columns = React.useMemo(
+    () => Array.from(new Set(rows.flatMap((r) => Object.keys(r)))),
+    [rows],
+  )
+  const cells = React.useMemo(
+    () => rows.map((r) => columns.map((c) => (r[c] == null ? '' : String(r[c])))),
+    [rows, columns],
+  )
+  return (
+    <Results columns={columns.map((name) => ({ name, type: 'varchar' }))} rows={cells} />
+  )
+}
+
+interface ItemCardProps {
+  item: Item
+  items: Item[]
+  feedback?: Feedback.Feedback
+}
+
+function ItemCard({ item, items, feedback }: ItemCardProps) {
+  return item._tag === 'Athena' ? (
+    <AthenaCard item={item} feedback={feedback} />
+  ) : (
+    <ChartCard item={item} items={items} feedback={feedback} />
+  )
 }
 
 type View = 'canvas' | 'session'
@@ -772,7 +911,9 @@ export default function Canvas({
         {view === 'session' ? (
           <SessionView events={state.events} save={save} />
         ) : items.length ? (
-          items.map((item) => <ItemCard key={item.key} item={item} feedback={feedback} />)
+          items.map((item) => (
+            <ItemCard key={item.key} item={item} items={items} feedback={feedback} />
+          ))
         ) : (
           <M.Typography variant="body2" color="textSecondary">
             Queries Qurator runs show up here as they run.

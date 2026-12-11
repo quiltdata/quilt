@@ -122,7 +122,7 @@ describe('components/Assistant/UI/Canvas/feedback', () => {
         }),
       )
       expect(out.map((i) => i.key)).toEqual(['c', 'a'])
-      expect(out[1].sql).toBe('SELECT 9')
+      expect(out[1]).toMatchObject({ sql: 'SELECT 9' })
     })
   })
 })
