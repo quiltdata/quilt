@@ -1,6 +1,8 @@
 import type * as Conversation from '../../Model/Conversation'
 import type * as Tool from '../../Model/Tool'
 
+import type { ChartData, ChartKind } from './chart'
+
 export interface AthenaColumn {
   name: string
   type: string
@@ -33,7 +35,21 @@ export interface AthenaItem {
   readonly timestamp: Date
 }
 
-export type Item = AthenaItem
+/** A chart, diagram, table or fact Qurator put on the canvas with `canvas_show`. */
+export interface ChartItem {
+  readonly _tag: 'Chart'
+  readonly key: string
+  readonly title: string
+  readonly kind: ChartKind
+  readonly spec?: unknown
+  readonly data?: ChartData
+  readonly timestamp: Date
+}
+
+export type Item = AthenaItem | ChartItem
+
+/** The catalog's own tool, so unprefixed. */
+export const CANVAS_SHOW = 'canvas_show'
 
 const QUERY = /(^|__)athena_query$/
 const RESULTS = /(^|__)athena_query_results$/
@@ -137,7 +153,29 @@ function calls(state: Conversation.State): Call[] {
  */
 export function canvasItems(state: Conversation.State): Item[] {
   const items: AthenaItem[] = []
+  const charts: ChartItem[] = []
+  const order: string[] = []
   for (const call of calls(state)) {
+    if (call.name === CANVAS_SHOW) {
+      // Only a shown item: a refused spec went back to the model to correct.
+      if (call.result?.status !== 'success') continue
+      const replaced = str(call.input.replaces)
+      if (replaced) {
+        const at = charts.findIndex((c) => c.key === replaced)
+        if (at >= 0) charts.splice(at, 1)
+      }
+      charts.push({
+        _tag: 'Chart',
+        key: call.toolUseId,
+        title: str(call.input.title) ?? 'Chart',
+        kind: call.input.kind,
+        spec: call.input.spec,
+        data: call.input.data,
+        timestamp: call.timestamp,
+      })
+      order.push(call.toolUseId)
+      continue
+    }
     if (QUERY.test(call.name)) {
       const base: AthenaItem = {
         _tag: 'Athena',
@@ -147,6 +185,7 @@ export function canvasItems(state: Conversation.State): Item[] {
         ...fromInput(call.input),
       }
       items.push(call.result ? merge(base, fromResult(call.result)) : base)
+      order.push(call.toolUseId)
       continue
     }
     if (RESULTS.test(call.name)) {
@@ -171,8 +210,10 @@ export function canvasItems(state: Conversation.State): Item[] {
             update,
           ),
         )
+        order.push(call.toolUseId)
       }
     }
   }
-  return items.reverse()
+  const byKey = new Map<string, Item>([...items, ...charts].map((i) => [i.key, i]))
+  return order.flatMap((k) => byKey.get(k) ?? []).reverse()
 }

@@ -166,7 +166,7 @@ describe('components/Assistant/UI/Canvas/items', () => {
       ]),
     )
     expect(item).toMatchObject({ status: 'succeeded', text: '1 row(s):' })
-    expect(item.rows).toBeUndefined()
+    expect(item).not.toHaveProperty('rows')
   })
 
   it('drops discarded calls and tools without a renderer, newest first', () => {
@@ -185,5 +185,35 @@ describe('components/Assistant/UI/Canvas/items', () => {
 
   it('is empty for a cleared conversation', () => {
     expect(canvasItems(idle([]))).toEqual([])
+  })
+
+  it('shows a canvas_show item once shown, and lets a later one replace it', () => {
+    const show = (id: string, input: Record<string, unknown>, ok = true) =>
+      done(
+        id,
+        'canvas_show',
+        input,
+        ok ? Tool.succeed(text('Shown')) : Tool.fail(text('bad spec')),
+      )
+    const items = canvasItems(
+      idle([
+        done('q1', 'platform__athena_query', { sql: 'SELECT 1' }, succeeded),
+        show('c1', {
+          title: 'By month',
+          kind: 'vega-lite',
+          spec: {},
+          data: { from: 'q1' },
+        }),
+        show('c2', { title: 'Broken', kind: 'vega-lite', spec: {} }, false),
+        show('c3', {
+          title: 'By month, stacked',
+          kind: 'vega-lite',
+          spec: {},
+          replaces: 'c1',
+        }),
+      ]),
+    )
+    expect(items.map((i) => i.key)).toEqual(['c3', 'q1'])
+    expect(items[0]).toMatchObject({ _tag: 'Chart', title: 'By month, stacked' })
   })
 })

@@ -1,10 +1,14 @@
+import * as Eff from 'effect'
 import * as React from 'react'
 
+import * as Content from '../../Model/Content'
 import * as Context from '../../Model/Context'
 import * as Conversation from '../../Model/Conversation'
 import type * as Assistant from '../../Model/Assistant'
+import * as Tool from '../../Model/Tool'
 
-import type { AthenaItem, Item } from './items'
+import * as Chart from './chart'
+import { CANVAS_SHOW, type AthenaItem, type ChartItem, type Item } from './items'
 
 // An excerpt, not the result: the model already has the rows it fetched, and
 // an item it hasn't seen must not flood the prompt.
@@ -16,28 +20,54 @@ const escape = (s: string) =>
 
 const attr = (s: string) => JSON.stringify(s)
 
-export const itemTitle = (item: Item) => `Athena query ${item.key.slice(-6)}`
+export const itemTitle = (item: Item) =>
+  item._tag === 'Chart' ? item.title : `Athena query ${item.key.slice(-6)}`
 
-function rowsExcerpt(item: AthenaItem) {
-  if (!item.rows || !item.columns) return null
-  const lines = [item.columns.map((c) => c.name).join(' | ')]
-  for (const row of item.rows.slice(0, MAX_ROWS)) {
-    const line = row.map((c) => c ?? 'NULL').join(' | ')
+const KIND = { Athena: 'athena-query', Chart: 'chart' } as const
+
+function rowsExcerpt(
+  columns: readonly string[],
+  rows: readonly (readonly unknown[])[],
+  truncated?: boolean,
+) {
+  const lines = [columns.join(' | ')]
+  for (const row of rows.slice(0, MAX_ROWS)) {
+    const line = row.map((c) => (c == null ? 'NULL' : String(c))).join(' | ')
     if (lines.join('\n').length + line.length > MAX_CHARS) break
     lines.push(line)
   }
   const shown = lines.length - 1
-  const more = item.rows.length - shown
+  const more = rows.length - shown
   return [
-    `<rows shown=${attr(String(shown))} of=${attr(String(item.rows.length))}${
-      item.truncated || more > 0 ? ' truncated' : ''
+    `<rows shown=${attr(String(shown))} of=${attr(String(rows.length))}${
+      truncated || more > 0 ? ' truncated' : ''
     }>`,
     escape(lines.join('\n')),
     '</rows>',
   ].join('\n')
 }
 
-function itemBody(item: AthenaItem) {
+function chartBody(item: ChartItem) {
+  const data = item.data
+  const rows = Array.isArray(data) ? data : null
+  const columns = rows?.length ? Object.keys(rows[0]) : []
+  const spec =
+    typeof item.spec === 'string' ? item.spec : JSON.stringify(item.spec ?? null)
+  return [
+    `<spec kind=${attr(item.kind)}>\n${escape(spec.slice(0, MAX_CHARS))}\n</spec>`,
+    data && !Array.isArray(data) && `<data from=${attr(data.from)} />`,
+    rows &&
+      rowsExcerpt(
+        columns,
+        rows.map((r) => columns.map((c) => r[c])),
+      ),
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+function itemBody(item: Item) {
+  if (item._tag === 'Chart') return chartBody(item)
   const where = (
     [
       ['execution_id', item.executionId],
@@ -53,7 +83,13 @@ function itemBody(item: AthenaItem) {
     item.sql && `<sql>\n${escape(item.sql)}\n</sql>`,
     where && `<where${where} />`,
     `<status>${item.status}</status>`,
-    rowsExcerpt(item),
+    item.rows &&
+      item.columns &&
+      rowsExcerpt(
+        item.columns.map((c) => c.name),
+        item.rows,
+        item.truncated,
+      ),
     item.text && `<text>\n${escape(item.text.slice(0, MAX_CHARS))}\n</text>`,
   ]
     .filter(Boolean)
@@ -61,7 +97,7 @@ function itemBody(item: AthenaItem) {
 }
 
 const open = (item: Item) =>
-  `<canvas-item id=${attr(item.key)} kind="athena-query" title=${attr(itemTitle(item))}>`
+  `<canvas-item id=${attr(item.key)} kind=${attr(KIND[item._tag])} title=${attr(itemTitle(item))}>`
 
 /** An item the user sends to Qurator, as it is on the canvas now. */
 export const itemMessage = (item: Item) =>
@@ -123,6 +159,7 @@ export const isReadOnly = (sql: string) => READ_ONLY.test(sql)
 export const CANVAS_GUIDE = [
   '<qurator-canvas>',
   'The user sees a canvas beside this chat, showing each Athena query you run and its results as they run.',
+  "Use canvas_show to put a chart, diagram, table or short fact on the canvas when one makes a result clearer than prose; bind a query's rows with data: { from: <its tool use id> } rather than copying them. Pass replaces to revise an item instead of adding another.",
   'A user message may start with <canvas-item> elements: items the user sent you from the canvas, with an excerpt of their current state, followed by their comment about them.',
   'It may also start with <canvas-note> elements: things the user did on the canvas since their last message (edited and re-ran a query, dismissed or pinned an item). Take them into account; do not repeat them back.',
   'A <canvas-selection> element names the item the user has selected; "this" or "it" in their message may mean that item.',
@@ -234,15 +271,39 @@ export function useFeedback(
         ...prev,
         [item.key]: { ...prev[item.key], ...revision },
       }))
-      addNote('rerun', { ...item, ...revision })
+      if (item._tag === 'Athena') addNote('rerun', { ...item, ...revision })
     },
     [addNote],
+  )
+
+  // What `canvas_show` binds data against: the items as the user sees them.
+  const shown = React.useRef(items)
+  shown.current = arrange(items, { pinned, dismissed, revisions })
+  const canvasShow = Tool.useMakeTool(
+    Chart.CanvasShowSchema,
+    (input) =>
+      Eff.Effect.promise(() => Chart.validate(input, shown.current)).pipe(
+        Eff.Effect.map((error) =>
+          Eff.Option.some(
+            error
+              ? Tool.fail(Content.ToolResultContentBlock.Text({ text: error }))
+              : Tool.succeed(
+                  Content.ToolResultContentBlock.Text({
+                    text: `Shown on the canvas as "${input.title}".`,
+                  }),
+                ),
+          ),
+        ),
+      ),
+    [],
+    'read',
   )
 
   // Selection is context, not content: Qurator learns which item "this" is, and
   // reads its rows only when the user sends it.
   const current = selected ? items.find((i) => i.key === selected) : undefined
   Context.usePushContext({
+    tools: { [CANVAS_SHOW]: canvasShow },
     messages: [
       CANVAS_GUIDE,
       ...(current
@@ -270,13 +331,16 @@ export function useFeedback(
 }
 
 /** The items as the user has arranged them: dismissed ones gone, pinned ones first, edits applied. */
-export function arrange(items: Item[], feedback: Feedback | undefined): Item[] {
+export function arrange(
+  items: Item[],
+  feedback: Pick<Feedback, 'pinned' | 'dismissed' | 'revisions'> | undefined,
+): Item[] {
   if (!feedback) return items
   const shown = items
     .filter((i) => !feedback.dismissed.has(i.key))
     .map((i) => {
       const revision = feedback.revisions[i.key]
-      return revision ? { ...i, ...revision } : i
+      return revision && i._tag === 'Athena' ? { ...i, ...revision } : i
     })
   return [
     ...shown.filter((i) => feedback.pinned.has(i.key)),
