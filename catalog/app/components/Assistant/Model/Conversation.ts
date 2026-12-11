@@ -211,7 +211,12 @@ const eventSize = (e: Event): number => {
   // JSON.stringify of a Buffer/Uint8Array/Blob source is also included in
   // this total, but it's small relative to `binary` either way (over- or
   // under-counting by the same byte source), so no need to strip it out.
-  const size = JSON.stringify(e).length + binary
+  // A result's `structured` copy is the UI's and never reaches the prompt.
+  const sized =
+    e._tag === 'ToolUse'
+      ? { ...e, result: { status: e.result.status, content: e.result.content } }
+      : e
+  const size = JSON.stringify(sized).length + binary
   eventSizeCache.set(e, size)
   return size
 }

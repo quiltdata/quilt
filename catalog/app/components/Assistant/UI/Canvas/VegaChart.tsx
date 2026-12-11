@@ -39,15 +39,20 @@ export default function VegaChart({ spec }: { spec: unknown }) {
   const classes = useStyles()
   const [el, setEl] = React.useState<HTMLElement | null>(null)
   const [error, setError] = React.useState<string | null>(null)
+  // The canvas re-derives its items on every conversation update; the chart is
+  // drawn again only when what it draws changes.
+  const json = React.useMemo(() => JSON.stringify(spec), [spec])
   React.useEffect(() => {
     if (!el) return
+    let current = true
     setError(null)
-    const result = embed(el, spec as VisualizationSpec, OPTIONS)
-    result.catch((e: Error) => setError(e.message))
+    const result = embed(el, JSON.parse(json) as VisualizationSpec, OPTIONS)
+    result.catch((e: Error) => current && setError(e.message))
     return () => {
+      current = false
       result.then((r) => r.finalize()).catch(() => {})
     }
-  }, [el, spec])
+  }, [el, json])
   return (
     <>
       <div className={classes.root} ref={setEl} />

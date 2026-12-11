@@ -3,10 +3,10 @@ import * as React from 'react'
 import type { ExtraFile, ExtraFiles } from '../../Model/SessionSave'
 
 import * as Chart from './chart'
-import { arrange, type Feedback } from './feedback'
+import { arrange, revised, type Feedback } from './feedback'
 import type { Item } from './items'
 
-const pad = (n: number) => String(n).padStart(2, '0')
+const pad = (n: number) => String(n).padStart(3, '0')
 
 const csvCell = (v: unknown) => {
   if (v == null) return ''
@@ -26,6 +26,8 @@ const toCsv = (columns: readonly string[], rows: readonly (readonly unknown[])[]
 export function canvasFiles(
   items: readonly Item[],
   includeResults: boolean,
+  /** What charts' rows are bound against; dismissed items included. */
+  all: readonly Item[] = items,
 ): ExtraFile[] {
   const files: ExtraFile[] = []
   const queryFile = new Map<string, string>()
@@ -63,7 +65,7 @@ export function canvasFiles(
     const base = `canvas/charts/${pad(c)}`
     const data = item.data as Chart.ChartData | undefined
     const source = data && !Array.isArray(data) ? queryFile.get(data.from) : undefined
-    const rows = includeResults ? Chart.resolveData(data, items) : undefined
+    const rows = includeResults ? Chart.resolveData(data, all) : undefined
     const resolved = rows instanceof Error ? undefined : rows
     switch (item.kind) {
       case 'vega-lite':
@@ -119,10 +121,14 @@ export function canvasFiles(
 
 /** The session save's view of the canvas, read at the click. */
 export function useCanvasFiles(items: Item[], feedback: Feedback): ExtraFiles {
-  const shown = React.useRef(items)
-  shown.current = arrange(items, feedback)
+  const current = React.useRef({ shown: items, all: items })
+  current.current = {
+    shown: arrange(items, feedback),
+    all: revised(items, feedback.revisions),
+  }
   return React.useCallback(
-    (includeResults) => canvasFiles(shown.current, includeResults),
+    (includeResults) =>
+      canvasFiles(current.current.shown, includeResults, current.current.all),
     [],
   )
 }

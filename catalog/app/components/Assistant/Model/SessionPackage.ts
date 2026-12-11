@@ -149,6 +149,24 @@ function dedupe(out: Reference[]): Reference[] {
 
 export { refId as referenceId }
 
+// What a canvas item a user sent carries of a result: its rows and its text.
+const CANVAS_RESULTS = /<(rows|text)\b[^>]*>[\s\S]*?<\/\1>/g
+
+/**
+ * A user message without the results it carried from the canvas: a save
+ * that leaves tool results out leaves them out wherever they went.
+ */
+export const withoutCanvasResults = (text: string) =>
+  text.replace(CANVAS_RESULTS, (_m, tag) => `<${tag} omitted="excluded" />`)
+
+const messageBlock = (
+  e: Extract<Conversation.Event, { _tag: 'Message' }>,
+  withResults: boolean,
+): Content.MessageContentBlock =>
+  !withResults && e.role === 'user' && e.content._tag === 'Text'
+    ? Content.MessageContentBlock.Text({ text: withoutCanvasResults(e.content.text) })
+    : e.content
+
 // Image and document bytes never leave the browser: a placeholder keeps the shape.
 function blockToJson(b: Content.MessageContentBlock | Content.ToolResultContentBlock) {
   switch (b._tag) {
@@ -261,7 +279,7 @@ export function toSessionJson(events: Conversation.Event[], info: SessionInfo) {
                 id: e.id,
                 timestamp: e.timestamp.toISOString(),
                 role: e.role,
-                content: blockToJson(e.content),
+                content: blockToJson(messageBlock(e, withResults)),
               }
             : {
                 type: 'tool_use',
@@ -304,7 +322,7 @@ export function toTranscript(events: Conversation.Event[], info: SessionInfo) {
       lines.push(
         `## ${e.role === 'user' ? 'User' : 'Qurator'}`,
         '',
-        blockToText(e.content),
+        blockToText(messageBlock(e, info.includeResults)),
         '',
       )
     } else {

@@ -106,6 +106,24 @@ describe('components/Assistant/Model/SessionPackage', () => {
     expect(readme).toContain('- `canvas/queries/01.sql`: an Athena query, as last run')
   })
 
+  it('leaves out the rows a user sent from the canvas when results are left out', () => {
+    const sent = msg(
+      'user',
+      '<canvas-item id="t1" kind="athena-query" title="q">\n<sql>\nSELECT a\n</sql>\n<rows shown="1" of="1">\na\nsecret-row\n</rows>\n</canvas-item>\n\nchart it',
+      { id: 'm1' },
+    )
+    const off = { ...info, includeResults: false }
+    for (const out of [
+      SessionPackage.toTranscript([sent], off),
+      SessionPackage.toSessionJson([sent], off),
+    ]) {
+      expect(out).not.toContain('secret-row')
+      expect(out).toContain('SELECT a')
+      expect(out).toContain('chart it')
+    }
+    expect(SessionPackage.toTranscript([sent], info)).toContain('secret-row')
+  })
+
   it('removes presigned URLs from inputs and results', () => {
     const url = 'https://b.s3.amazonaws.com/k?X-Amz-Signature=abc123&X-Amz-Credential=xyz'
     const e = [

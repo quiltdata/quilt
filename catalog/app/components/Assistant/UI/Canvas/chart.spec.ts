@@ -99,4 +99,34 @@ describe('components/Assistant/UI/Canvas/chart', () => {
       ).toBeNull()
     })
   })
+
+  it('strips usermeta, which would carry embed options past the canvas', () => {
+    expect(
+      sanitize({
+        mark: 'bar',
+        usermeta: {
+          embedOptions: { actions: { source: true }, editorUrl: 'https://evil' },
+        },
+        layer: [{ usermeta: {} }],
+      }),
+    ).toEqual({ mark: 'bar', layer: [{}] })
+  })
+
+  it('keeps a number Athena sent as the string it was when a float would round it', () => {
+    const big: AthenaItem = {
+      ...query,
+      columns: [
+        { name: 'id', type: 'bigint' },
+        { name: 'amount', type: 'decimal(38,2)' },
+      ],
+      rows: [
+        ['9007199254740993', '1234567890123456.78'],
+        ['42', '3.50'],
+      ],
+    }
+    expect(recordsOf(big)).toEqual([
+      { id: '9007199254740993', amount: '1234567890123456.78' },
+      { id: 42, amount: 3.5 },
+    ])
+  })
 })

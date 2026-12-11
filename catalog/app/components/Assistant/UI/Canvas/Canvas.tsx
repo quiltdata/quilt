@@ -767,6 +767,10 @@ function ChartCard({ item, items, feedback }: ChartCardProps) {
     () => Chart.resolveData(item.data as Chart.ChartData | undefined, items),
     [item.data, items],
   )
+  const spec = React.useMemo(
+    () => (rows instanceof Error ? null : Chart.vegaSpec(item.spec, rows)),
+    [item.spec, rows],
+  )
   const body = (() => {
     if (rows instanceof Error) {
       return <pre className={cx(classes.text, classes.failed)}>{rows.message}</pre>
@@ -775,7 +779,7 @@ function ChartCard({ item, items, feedback }: ChartCardProps) {
       case 'vega-lite':
         return (
           <React.Suspense fallback={<M.LinearProgress />}>
-            <VegaChart spec={Chart.vegaSpec(item.spec, rows)} />
+            <VegaChart spec={spec} />
           </React.Suspense>
         )
       case 'mermaid':
@@ -990,7 +994,13 @@ export default function Canvas({
   id,
 }: CanvasProps) {
   const classes = useStyles()
-  const items = Feedback.arrange(useItems(state), feedback)
+  const raw = useItems(state)
+  const items = React.useMemo(() => Feedback.arrange(raw, feedback), [raw, feedback])
+  // Charts bind against every query, dismissed ones too.
+  const all = React.useMemo(
+    () => Feedback.revised(raw, feedback?.revisions),
+    [raw, feedback?.revisions],
+  )
   const [view, setView] = useView(items.length > 0)
   // Newest first: a new item lands at the top, which is where the user looks.
   const body = React.useRef<HTMLDivElement>(null)
@@ -1033,7 +1043,7 @@ export default function Canvas({
           <SessionView events={state.events} save={save} />
         ) : items.length ? (
           items.map((item) => (
-            <ItemCard key={item.key} item={item} items={items} feedback={feedback} />
+            <ItemCard key={item.key} item={item} items={all} feedback={feedback} />
           ))
         ) : (
           <M.Typography variant="body2" color="textSecondary">
