@@ -4,7 +4,7 @@ import * as M from '@material-ui/core'
 
 import * as Assistant from 'components/Assistant'
 import * as SessionSave from 'components/Assistant/Model/SessionSave'
-import { useSheet } from 'components/Assistant/UI/Canvas'
+import { useFeedback, useItems, useSheet } from 'components/Assistant/UI/Canvas'
 import Chat from 'components/Assistant/UI/Chat/Chat'
 import * as InlinePresence from 'components/Assistant/UI/InlinePresence'
 import * as Intercom from 'components/Intercom'
@@ -161,13 +161,15 @@ interface QuratorChatProps {
 
 function QuratorChat({ api, onClose, save }: QuratorChatProps) {
   // Always single column: the canvas is the sheet behind the header's button.
-  const canvas = useSheet({ state: api.state, save })
+  const feedback = useFeedback(api.state, api.dispatch, useItems(api.state))
+  const canvas = useSheet({ state: api.state, save, feedback })
   return (
     <>
       {/* The whole API, not a prop list: a Chat prop added on another branch
           (e.g. `sessions`) would otherwise reach Chat undefined and crash it. */}
       <Chat
         {...api}
+        dispatch={feedback.dispatch}
         composer="compact"
         save={save}
         onClose={onClose}

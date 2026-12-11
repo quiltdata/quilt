@@ -6,8 +6,12 @@ import * as M from '@material-ui/core'
 import Markdown from 'components/Markdown'
 import Results from 'containers/Queries/Athena/Results'
 import type { QueryExecution } from 'containers/Queries/Athena/model/requests'
-import { useResults } from 'containers/Queries/Athena/model/requests'
+import {
+  useResults,
+  useWaitForQueryExecution,
+} from 'containers/Queries/Athena/model/requests'
 import * as AthenaModel from 'containers/Queries/Athena/model/utils'
+import * as AWS from 'utils/AWS'
 import * as NamedRoutes from 'utils/NamedRoutes'
 
 import type * as Conversation from '../../Model/Conversation'
@@ -15,6 +19,7 @@ import * as SessionPackage from '../../Model/SessionPackage'
 import type * as SessionSave from '../../Model/SessionSave'
 import { title as toolTitle } from '../../Model/Tool'
 
+import * as Feedback from './feedback'
 import { canvasItems, type AthenaColumn, type AthenaItem, type Item } from './items'
 
 export const useItems = (state: Conversation.State) =>
@@ -191,6 +196,8 @@ const useCardStyles = M.makeStyles((t) => ({
   title: {
     flexGrow: 1,
     fontWeight: t.typography.fontWeightMedium,
+    justifyContent: 'flex-start',
+    textAlign: 'left',
   },
   status: {
     alignItems: 'center',
@@ -200,6 +207,19 @@ const useCardStyles = M.makeStyles((t) => ({
     ...t.typography.body2,
   },
   failed: { color: t.palette.error.dark },
+  // The Indicator Rule: the selected item wears the amber bracket.
+  selected: {
+    boxShadow: `inset 3px 0 0 ${t.palette.secondary.main}`,
+  },
+  form: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: `${t.spacing(1)}px`,
+  },
+  code: {
+    fontFamily: t.typography.monospace?.fontFamily ?? 'monospace',
+    ...t.typography.body2,
+  },
   // The Focus Ring Rule, as the chat header's buttons wear it.
   toggle: {
     '&&:focus-visible': {
@@ -344,26 +364,268 @@ function AthenaRows({ item }: { item: AthenaItem }) {
   )
 }
 
-function AthenaCard({ item }: { item: AthenaItem }) {
+interface RerunProps {
+  item: AthenaItem
+  sql: string
+  onDone: (revision: Partial<AthenaItem>) => void
+  onError: (message: string) => void
+}
+
+/** Runs an edited query as the user, through the catalog's own Athena client, once. */
+function Rerun({ item, sql, onDone, onError }: RerunProps) {
+  const athena = AWS.Athena.use()
+  const [id, setId] = React.useState<string>()
+  const started = React.useRef(false)
+  React.useEffect(() => {
+    if (started.current || !athena) return
+    started.current = true
+    athena
+      .startQueryExecution({
+        QueryString: sql,
+        WorkGroup: item.workgroup,
+        ...(item.database && {
+          QueryExecutionContext: { Catalog: item.catalog, Database: item.database },
+        }),
+        ResultConfiguration: { EncryptionConfiguration: { EncryptionOption: 'SSE_S3' } },
+      })
+      .promise()
+      .then(({ QueryExecutionId }) =>
+        QueryExecutionId
+          ? setId(QueryExecutionId)
+          : onError('Athena returned no execution id'),
+      )
+      .catch((e: Error) => onError(e.message))
+  }, [athena, item, sql, onError])
+  const execution = useWaitForQueryExecution(id)
+  const { data } = useResults(id ? execution : null)
+  // Settles once: the callbacks change with every render of the card above.
+  const settled = React.useRef(false)
+  React.useEffect(() => {
+    if (settled.current) return
+    const error = AthenaModel.isError(execution)
+      ? execution
+      : AthenaModel.isError(data)
+        ? data
+        : null
+    if (error) {
+      settled.current = true
+      onError(error.message)
+    } else if (id && AthenaModel.hasData(data)) {
+      settled.current = true
+      onDone({
+        status: 'succeeded',
+        sql,
+        executionId: id,
+        columns: data.columns.map(({ name, type }) => ({ name, type: type ?? '' })),
+        rows: data.rows,
+        truncated: !!data.next,
+        text: undefined,
+      })
+    }
+  }, [execution, data, id, sql, onDone, onError])
+  return (
+    <span className={useCardStyles().status}>
+      <M.CircularProgress size={12} thickness={5} aria-hidden />
+      Running your edit
+    </span>
+  )
+}
+
+interface EditorProps {
+  item: AthenaItem
+  feedback: Feedback.Feedback
+  onClose: () => void
+}
+
+function Editor({ item, feedback, onClose }: EditorProps) {
+  const classes = useCardStyles()
+  const [draft, setDraft] = React.useState(item.sql ?? '')
+  const [running, setRunning] = React.useState<string | null>(null)
+  const [error, setError] = React.useState<string | null>(null)
+  const run = () => {
+    if (!Feedback.isReadOnly(draft)) {
+      setError(
+        'Only read-only SQL runs here (SELECT, WITH, VALUES, TABLE, SHOW, DESCRIBE, EXPLAIN).',
+      )
+      return
+    }
+    setError(null)
+    setRunning(draft)
+  }
+  const done = React.useCallback(
+    (revision: Partial<AthenaItem>) => {
+      feedback.revise(item, revision)
+      onClose()
+    },
+    [feedback, item, onClose],
+  )
+  const failed = React.useCallback((message: string) => {
+    setRunning(null)
+    setError(message)
+  }, [])
+  return (
+    <div className={classes.form}>
+      <M.TextField
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        multiline
+        rows={3}
+        rowsMax={12}
+        variant="outlined"
+        size="small"
+        fullWidth
+        disabled={!!running}
+        inputProps={{ 'aria-label': 'Query', className: classes.code }}
+        error={!!error}
+        helperText={error}
+      />
+      <div className={classes.actions}>
+        {running ? (
+          <React.Suspense fallback={<M.CircularProgress size={12} />}>
+            <Rerun item={item} sql={running} onDone={done} onError={failed} />
+          </React.Suspense>
+        ) : (
+          <>
+            <M.Button
+              size="small"
+              variant="contained"
+              color="primary"
+              onClick={run}
+              disabled={!draft.trim() || !item.workgroup}
+            >
+              Run
+            </M.Button>
+            <M.Button size="small" onClick={onClose}>
+              Cancel
+            </M.Button>
+            {!item.workgroup && (
+              <span className={classes.status}>The workgroup it ran in is unknown.</span>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+interface SendProps {
+  item: AthenaItem
+  feedback: Feedback.Feedback
+  onClose: () => void
+}
+
+function Send({ item, feedback, onClose }: SendProps) {
+  const classes = useCardStyles()
+  const [comment, setComment] = React.useState('')
+  const send = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!comment.trim() || !feedback.idle) return
+    feedback.send(item, comment)
+    onClose()
+  }
+  return (
+    <form className={classes.form} onSubmit={send}>
+      <M.TextField
+        value={comment}
+        onChange={(e) => setComment(e.target.value)}
+        placeholder="What should Qurator do with this?"
+        variant="outlined"
+        size="small"
+        fullWidth
+        autoFocus
+        inputProps={{ 'aria-label': 'Comment for Qurator' }}
+        helperText={feedback.idle ? undefined : 'Qurator is busy; send when it is done.'}
+      />
+      <div className={classes.actions}>
+        <M.Button
+          size="small"
+          variant="contained"
+          color="primary"
+          type="submit"
+          disabled={!comment.trim() || !feedback.idle}
+        >
+          Send
+        </M.Button>
+        <M.Button size="small" onClick={onClose}>
+          Cancel
+        </M.Button>
+      </div>
+    </form>
+  )
+}
+
+interface AthenaCardProps {
+  item: AthenaItem
+  feedback?: Feedback.Feedback
+}
+
+function AthenaCard({ item, feedback }: AthenaCardProps) {
   const classes = useCardStyles()
   const { urls } = NamedRoutes.use()
   const [open, setOpen] = React.useState(true)
+  const [form, setForm] = React.useState<'edit' | 'send' | null>(null)
+  const closeForm = React.useCallback(() => setForm(null), [])
   const where = [item.database, item.catalog, item.workgroup].filter(Boolean).join(' / ')
   const id = `canvas-${item.key}`
+  const selected = feedback?.selected === item.key
+  const pinned = !!feedback?.pinned.has(item.key)
+  const edited = !!feedback?.revisions[item.key]
   const console =
     item.executionId && item.workgroup
       ? urls.queriesAthenaExecution(item.workgroup, item.executionId)
       : urls.queriesAthena()
   return (
-    <section className={classes.root} aria-labelledby={`${id}-title`}>
+    <section
+      className={cx(classes.root, selected && classes.selected)}
+      aria-labelledby={`${id}-title`}
+    >
       <div className={classes.header}>
         <M.Icon className={classes.icon} aria-hidden>
           storage
         </M.Icon>
-        <span className={classes.title} id={`${id}-title`}>
-          Athena query
-        </span>
+        {feedback ? (
+          <M.ButtonBase
+            className={cx(classes.title, classes.toggle)}
+            id={`${id}-title`}
+            onClick={() => feedback.select(selected ? null : item.key)}
+            aria-pressed={selected}
+            title={selected ? 'Selected: Qurator reads "this" as this query' : 'Select'}
+          >
+            {Feedback.itemTitle(item)}
+          </M.ButtonBase>
+        ) : (
+          <span className={classes.title} id={`${id}-title`}>
+            {Feedback.itemTitle(item)}
+          </span>
+        )}
+        {edited && <span className={classes.status}>Edited</span>}
         <AthenaStatusLine item={item} />
+        {feedback && (
+          <>
+            <M.IconButton
+              className={classes.toggle}
+              size="small"
+              onClick={() => feedback.togglePin(item)}
+              aria-pressed={pinned}
+              aria-label={pinned ? 'Unpin query' : 'Pin query'}
+            >
+              <M.Icon
+                fontSize="small"
+                className={pinned ? undefined : 'material-icons-outlined'}
+              >
+                push_pin
+              </M.Icon>
+            </M.IconButton>
+            <M.IconButton
+              className={classes.toggle}
+              size="small"
+              onClick={() => feedback.dismiss(item)}
+              aria-label="Dismiss query"
+            >
+              <M.Icon fontSize="small">close</M.Icon>
+            </M.IconButton>
+          </>
+        )}
         <M.IconButton
           className={classes.toggle}
           size="small"
@@ -377,10 +639,14 @@ function AthenaCard({ item }: { item: AthenaItem }) {
       </div>
       {open && (
         <div className={classes.body} id={`${id}-body`}>
-          {item.sql && (
-            <div className={classes.sql}>
-              <Markdown data={`\`\`\`sql\n${item.sql}\n\`\`\``} />
-            </div>
+          {form === 'edit' && feedback ? (
+            <Editor item={item} feedback={feedback} onClose={closeForm} />
+          ) : (
+            item.sql && (
+              <div className={classes.sql}>
+                <Markdown data={`\`\`\`sql\n${item.sql}\n\`\`\``} />
+              </div>
+            )
           )}
           {where && <div className={classes.where}>{where}</div>}
           <AthenaRows item={item} />
@@ -389,21 +655,36 @@ function AthenaCard({ item }: { item: AthenaItem }) {
               {item.text}
             </pre>
           )}
-          <div className={classes.actions}>
-            <M.Button size="small" variant="outlined" component={Link} to={console}>
-              Open in Athena
-            </M.Button>
-          </div>
+          {form === 'send' && feedback && (
+            <Send item={item} feedback={feedback} onClose={closeForm} />
+          )}
+          {!form && (
+            <div className={classes.actions}>
+              <M.Button size="small" variant="outlined" component={Link} to={console}>
+                Open in Athena
+              </M.Button>
+              {feedback && item.status !== 'running' && (
+                <M.Button size="small" variant="outlined" onClick={() => setForm('edit')}>
+                  Edit &amp; re-run
+                </M.Button>
+              )}
+              {feedback && (
+                <M.Button size="small" variant="outlined" onClick={() => setForm('send')}>
+                  Send to Qurator
+                </M.Button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </section>
   )
 }
 
-function ItemCard({ item }: { item: Item }) {
+function ItemCard({ item, feedback }: { item: Item; feedback?: Feedback.Feedback }) {
   switch (item._tag) {
     case 'Athena':
-      return <AthenaCard item={item} />
+      return <AthenaCard item={item} feedback={feedback} />
   }
 }
 
@@ -425,6 +706,8 @@ function useView(hasItems: boolean) {
 interface CanvasProps {
   state: Conversation.State
   save?: SessionSave.SessionSave
+  /** Where the user's actions on items go; without it the items are read-only. */
+  feedback?: Feedback.Feedback
   /** Wide layout only; in the sheet the chat's own close does this. */
   onCatalog?: () => void
   /** The sheet's close. */
@@ -440,13 +723,14 @@ interface CanvasProps {
 export default function Canvas({
   state,
   save,
+  feedback,
   onCatalog,
   onClose,
   className,
   id,
 }: CanvasProps) {
   const classes = useStyles()
-  const items = useItems(state)
+  const items = Feedback.arrange(useItems(state), feedback)
   const [view, setView] = useView(items.length > 0)
   // Newest first: a new item lands at the top, which is where the user looks.
   const body = React.useRef<HTMLDivElement>(null)
@@ -488,7 +772,7 @@ export default function Canvas({
         {view === 'session' ? (
           <SessionView events={state.events} save={save} />
         ) : items.length ? (
-          items.map((item) => <ItemCard key={item.key} item={item} />)
+          items.map((item) => <ItemCard key={item.key} item={item} feedback={feedback} />)
         ) : (
           <M.Typography variant="body2" color="textSecondary">
             Queries Qurator runs show up here as they run.
@@ -527,6 +811,7 @@ const useSheetStyles = M.makeStyles((t) => ({
 interface SheetProps {
   state: Conversation.State
   save?: SessionSave.SessionSave
+  feedback?: Feedback.Feedback
   /** Off where the canvas sits beside the chat instead. */
   enabled?: boolean
 }
@@ -535,9 +820,9 @@ interface SheetProps {
  * The canvas in single column: a chat-header button that counts the items,
  * and the bottom sheet it opens.
  */
-export function useSheet({ state, save, enabled = true }: SheetProps) {
+export function useSheet({ state, save, feedback, enabled = true }: SheetProps) {
   const classes = useSheetStyles()
-  const items = useItems(state)
+  const items = Feedback.arrange(useItems(state), feedback)
   const [open, setOpen] = React.useState(false)
   // A sheet left open in single column must not reappear on the way back to it.
   React.useEffect(() => {
@@ -570,7 +855,13 @@ export function useSheet({ state, save, enabled = true }: SheetProps) {
       disableSwipeToOpen
       classes={{ paper: classes.sheet }}
     >
-      <Canvas state={state} save={save} onClose={hide} className={classes.pane} />
+      <Canvas
+        state={state}
+        save={save}
+        feedback={feedback}
+        onClose={hide}
+        className={classes.pane}
+      />
     </M.SwipeableDrawer>
   )
   return { button, sheet }

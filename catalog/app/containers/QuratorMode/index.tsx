@@ -5,7 +5,7 @@ import * as M from '@material-ui/core'
 
 import * as Assistant from 'components/Assistant'
 import * as SessionSave from 'components/Assistant/Model/SessionSave'
-import Canvas, { useSheet } from 'components/Assistant/UI/Canvas'
+import Canvas, { useFeedback, useItems, useSheet } from 'components/Assistant/UI/Canvas'
 import Chat from 'components/Assistant/UI/Chat'
 import * as InlinePresence from 'components/Assistant/UI/InlinePresence'
 import Resizer, { usePersistedWidth } from 'components/Assistant/UI/Resizer'
@@ -99,7 +99,9 @@ function Workspace({
   const save = SessionSave.useSessionSave(api)
   // Single column has no room for the canvas beside the chat.
   const single = useCompactShell()
-  const sheet = useSheet({ state: api.state, save, enabled: single })
+  const items = useItems(api.state)
+  const feedback = useFeedback(api.state, api.dispatch, items)
+  const sheet = useSheet({ state: api.state, save, feedback, enabled: single })
   const root = React.useRef<HTMLDivElement>(null)
   return (
     <div className={classes.root} ref={root}>
@@ -108,6 +110,7 @@ function Workspace({
         <div className={cx(classes.chat, !single && classes.chatBeside)}>
           <Chat
             {...api}
+            dispatch={feedback.dispatch}
             composer="compact"
             save={save}
             onClose={toCatalog}
@@ -119,7 +122,13 @@ function Workspace({
         sheet.sheet
       ) : (
         <CanvasColumn root={root}>
-          <Canvas id={CANVAS_ID} state={api.state} save={save} onCatalog={toCatalog} />
+          <Canvas
+            id={CANVAS_ID}
+            state={api.state}
+            save={save}
+            feedback={feedback}
+            onCatalog={toCatalog}
+          />
         </CanvasColumn>
       )}
     </div>
