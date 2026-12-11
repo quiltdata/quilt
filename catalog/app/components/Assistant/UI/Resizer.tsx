@@ -5,6 +5,38 @@ import { DRAGGING } from './PanelReflow'
 
 const STEP = 32
 
+// Private windows and blocked site data make `localStorage` throw on access.
+function load(key: string): number | null {
+  try {
+    const px = Number(localStorage.getItem(key))
+    return Number.isFinite(px) && px > 0 ? px : null
+  } catch {
+    return null
+  }
+}
+
+function save(key: string, px: number) {
+  try {
+    localStorage.setItem(key, String(px))
+  } catch {
+    // Unpersisted, the width still holds for this page load.
+  }
+}
+
+/** The region's width, kept across page loads under `key`; `clamp` is the caller's bounds. */
+export function usePersistedWidth(key: string, clamp: (px: number) => number) {
+  const [width, setWidth] = React.useState<number | null>(() => load(key))
+  const resize = React.useCallback(
+    (px: number, persist = true) => {
+      const clamped = clamp(px)
+      setWidth(clamped)
+      if (persist) save(key, clamped)
+    },
+    [key, clamp],
+  )
+  return [width, resize] as const
+}
+
 const useStyles = M.makeStyles((t) => ({
   root: {
     bottom: 0,

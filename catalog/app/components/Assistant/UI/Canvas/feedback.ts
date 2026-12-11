@@ -1,20 +1,17 @@
 import * as Eff from 'effect'
 import * as React from 'react'
 
+import { getBasename } from 'utils/s3paths'
+
 import * as Content from '../../Model/Content'
 import * as Context from '../../Model/Context'
 import * as Conversation from '../../Model/Conversation'
 import type * as Assistant from '../../Model/Assistant'
+import * as SessionPackage from '../../Model/SessionPackage'
 import * as Tool from '../../Model/Tool'
 
 import * as Chart from './chart'
-import {
-  CANVAS_SHOW,
-  type AthenaItem,
-  type ChartItem,
-  type Item,
-  type PreviewItem,
-} from './items'
+import { CANVAS_SHOW, type AthenaItem, type ChartItem, type Item } from './items'
 
 // An excerpt, not the result: the model already has the rows it fetched, and
 // an item it hasn't seen must not flood the prompt.
@@ -42,7 +39,7 @@ export function itemTitle(item: Item) {
     case 'Preview':
       return item.ref.kind === 'package'
         ? item.ref.name
-        : item.ref.key.split('/').pop() || item.ref.key
+        : getBasename(item.ref.key) || item.ref.key
     case 'Athena':
       return `Athena query ${item.key.slice(-6)}`
   }
@@ -54,11 +51,6 @@ const kindOf = (item: Item) =>
     : item._tag === 'Chart'
       ? 'chart'
       : 'athena-query'
-
-const previewUri = ({ ref }: PreviewItem) =>
-  ref.kind === 'package'
-    ? `quilt+s3://${ref.bucket}#package=${ref.name}`
-    : `s3://${ref.bucket}/${ref.key}`
 
 function rowsExcerpt(
   columns: readonly string[],
@@ -103,7 +95,8 @@ function chartBody(item: ChartItem) {
 
 function itemBody(item: Item) {
   if (item._tag === 'Chart') return chartBody(item)
-  if (item._tag === 'Preview') return `<ref uri=${attr(previewUri(item))} />`
+  if (item._tag === 'Preview')
+    return `<ref uri=${attr(SessionPackage.referenceId(item.ref))} />`
   const where = (
     [
       ['execution_id', item.executionId],
