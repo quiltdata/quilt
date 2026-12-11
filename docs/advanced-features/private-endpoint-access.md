@@ -22,11 +22,30 @@ Additionally you will need to create and configure the following AWS resources,
 or equivalents depending on your network architecture:
 
 1. Create an [interface VPC endpoint](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-private-apis.html)
-for Amazon API Gateway.
+for Amazon API Gateway, with **private DNS enabled**.
 
-    This interface endpoint is used by Quilt's backend services to keep network traffic private to your VPC.
-    Enter the VPC endpoint ID in your CloudFormation template as the `ApiGatewayVPCEndpointId`
+    Enter the VPC endpoint ID in your CloudFormation template as the `ApiGatewayVPCEndpoint`
     template parameter.
+
+    This endpoint is not only used by Quilt's backend services. **Users'
+    browsers call it directly** to render previews: image thumbnails, PDF,
+    JSON, and tabular previews are all served by a private API Gateway that
+    is only reachable through this endpoint. (Markdown previews fetch
+    straight from S3 and don't use it.) Every network your users browse the
+    catalog from — including VPN clients — must therefore be able to resolve
+    and reach this endpoint:
+
+    * The endpoint's security group must allow inbound HTTPS (443) from
+      your users' address ranges (e.g. the VPN client CIDR), not just from
+      the VPC itself.
+    * VPN clients must resolve `*.execute-api.<region>.amazonaws.com` to the
+      endpoint's **private** IPs. Private DNS on the endpoint only answers
+      queries that originate inside the VPC, so corporate DNS typically needs
+      a conditional forwarder for that domain pointing at a
+      [Route 53 Resolver inbound endpoint](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-forwarding-inbound-queries.html)
+      in the VPC. A VPN client that resolves the API to public IPs will get
+      `403 Forbidden`, because private APIs reject traffic that does not
+      arrive through the endpoint.
 
     > Note that, even if you do not use private endpoints for Quilt services,
     > traffic between your VPC and AWS services
@@ -118,6 +137,23 @@ principal](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_e
 
 If you have [Quilt canaries](./good-practice.md) enabled, check the catalog admin
 panel to ensure that they are functioning.
+
+### Previews fail but Markdown renders
+
+This signature — image, PDF, JSON, or tabular previews fail while Markdown
+previews render — means the browser cannot reach the private API Gateway.
+From a machine on the same network as the failing users:
+
+1. Open the browser console on a failed preview. The failing request URL
+   contains `execute-api`. A DNS error means name resolution (see the
+   conditional forwarder above); a timeout means the security group or
+   routing; a `403` means the request reached a public API Gateway address
+   instead of the VPC endpoint.
+2. `nslookup <api-id>.execute-api.<region>.amazonaws.com` — must return the
+   endpoint's private IPs, not public ones.
+3. Confirm the stack's `ApiGatewayVPCEndpoint` parameter matches the
+   endpoint ID in the VPC (`aws cloudformation describe-stacks`), and that
+   the endpoint's security group allows 443 from the client network.
 
 ## Considerations
 

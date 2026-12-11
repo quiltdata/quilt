@@ -3,6 +3,10 @@
 
 When using Quilt alongside other AWS services that consume S3 events (like FSx, Lambda triggers, or custom applications), you may encounter conflicts because **S3 only allows one event notification configuration per bucket**. This guide shows you how to resolve these conflicts using AWS EventBridge.
 
+The same pattern applies when **more than one Quilt stack** (e.g. dev and
+production) attaches the same bucket — see
+[Multiple Quilt stacks, one bucket](#multiple-quilt-stacks-one-bucket).
+
 ## 🎯 Understanding the Problem
 
 ### How Quilt Uses S3 Events
@@ -55,6 +59,38 @@ Spin up resources only when needed:
 - **Complexity**: Low
 - **Cost**: Lowest
 - **Limitation**: Not suitable for real-time use cases
+
+## Multiple Quilt stacks, one bucket
+
+Each Quilt stack must have **its own SNS topic per bucket**. A topic
+subscribed to by two stacks does not reliably deliver every event to both
+consumers' queues, and the gap surfaces later as silently missing search
+results, with nothing in the logs.
+
+For example, with a dev and two production stacks attaching the same bucket:
+
+```
+S3 Bucket → EventBridge rule(s) → ┬── SNS topic for stack A → stack A queue
+                                  ├── SNS topic for stack B → stack B queue
+                                  └── SNS topic for stack C → stack C queue
+```
+
+Concretely:
+
+1. Create one SNS topic per stack that attaches the bucket, named so the
+   stack is obvious (e.g. `<bucket>-quilt-<stack-name>-notifications`), not
+   just after the bucket.
+2. Either add each topic as an additional **target on the same EventBridge
+   rule** (a rule supports up to 5 targets), or create one rule per stack.
+   Each target needs the same input transformer (Step 6 below).
+3. In each stack's admin panel, register the bucket with **that stack's**
+   topic ARN.
+4. For cross-account buckets, each topic's access policy must allow
+   `sns:Subscribe` from the account the consuming stack runs in.
+
+When several stacks in one organization attach overlapping bucket sets,
+plan the topic-per-stack wiring **before** attaching anything: re-pointing a
+bucket's events after the fact forces a re-index on every affected stack.
 
 ## 🚀 EventBridge Implementation Guide
 
