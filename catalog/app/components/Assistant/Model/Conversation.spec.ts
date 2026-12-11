@@ -824,6 +824,47 @@ describe('trimEventsToBudget', () => {
     expect(trimmed).toHaveLength(1)
     expect(trimmed[0].id).toBe('img')
   })
+
+  it('does not count a tool result’s structured content, which the model never sees', () => {
+    const toolUse = makeToolUse({ rows: 'r'.repeat(10_000) })
+    const events = [makeMessage('1', 'hi'), toolUse]
+    expect(Conversation.trimEventsToBudget(events, 1_000)).toEqual(events)
+  })
+})
+
+const makeToolUse = (structured: Record<string, unknown>): Conversation.Event =>
+  Conversation.Event.ToolUse({
+    id: 'tu',
+    timestamp: new Date(),
+    toolUseId: 'tu1',
+    name: 'athena_query',
+    input: {},
+    result: Tool.Result({
+      status: 'success',
+      content: [Content.ToolResultContentBlock.Text({ text: '1 row(s)' })],
+      structured,
+    }),
+  })
+
+describe('constructPrompt', () => {
+  it('sends a tool result’s status and content, never its structured content', async () => {
+    const prompt = await Eff.Effect.runPromise(
+      Conversation.constructPrompt(
+        [makeToolUse({ rows: [['1']] })],
+        Context.merge({ prompt: FIXTURE }),
+      ),
+    )
+    const results = prompt.messages
+      .map((m) => m.content)
+      .filter((c) => c._tag === 'ToolResult')
+    expect(results).toEqual([
+      Content.PromptMessageContentBlock.ToolResult({
+        toolUseId: 'tu1',
+        status: 'success',
+        content: [Content.ToolResultContentBlock.Text({ text: '1 row(s)' })],
+      }),
+    ])
+  })
 })
 
 describe('llmRequest -- single-turn context overflow', () => {

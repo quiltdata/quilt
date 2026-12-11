@@ -6,6 +6,8 @@ import * as Content from './Content'
 export interface Result {
   readonly content: Content.ToolResultContentBlock[]
   readonly status: 'success' | 'error'
+  /** An MCP tool's `structuredContent`, for the UI; never sent to the model. */
+  readonly structured?: Record<string, unknown>
 }
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
@@ -16,6 +18,9 @@ export const succeed = (...content: Content.ToolResultContentBlock[]) =>
 
 export const fail = (...content: Content.ToolResultContentBlock[]) =>
   Result({ status: 'error', content })
+
+/** The part of a result the model reads. */
+export const forModel = ({ status, content }: Result) => ({ status, content })
 
 export type ResultOption = Eff.Option.Option<Result>
 
