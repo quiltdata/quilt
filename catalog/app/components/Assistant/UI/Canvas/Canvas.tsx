@@ -15,7 +15,7 @@ import * as SessionPackage from '../../Model/SessionPackage'
 import type * as SessionSave from '../../Model/SessionSave'
 import { title as toolTitle } from '../../Model/Tool'
 
-import { canvasItems, type AthenaItem, type Item } from './items'
+import { canvasItems, type AthenaColumn, type AthenaItem, type Item } from './items'
 
 export const useItems = (state: Conversation.State) =>
   React.useMemo(() => canvasItems(state), [state])
@@ -309,13 +309,12 @@ function AllRows({ executionId }: { executionId: string }) {
   )
 }
 
+const NO_COLUMNS: AthenaColumn[] = []
+
 function AthenaRows({ item }: { item: AthenaItem }) {
   const classes = useCardStyles()
   const [all, setAll] = React.useState(false)
-  const columns = React.useMemo(
-    () => (item.columns ?? []).map(({ name, type }) => ({ name, type })),
-    [item.columns],
-  )
+  const columns = item.columns ?? NO_COLUMNS
   const rows = React.useMemo(() => toConsoleRows(item.rows), [item.rows])
   // The rows the tool returned stand until the user asks for the rest.
   React.useEffect(() => setAll(false), [item.rows])
@@ -416,12 +415,8 @@ type View = 'canvas' | 'session'
  */
 function useView(hasItems: boolean) {
   const [view, setView] = React.useState<View>(hasItems ? 'canvas' : 'session')
-  const first = React.useRef(true)
+  // On mount this sets the value the state initialized to, which React drops.
   React.useEffect(() => {
-    if (first.current) {
-      first.current = false
-      return
-    }
     setView(hasItems ? 'canvas' : 'session')
   }, [hasItems])
   return [view, setView] as const
