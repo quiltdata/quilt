@@ -1,0 +1,582 @@
+import cx from 'classnames'
+import * as React from 'react'
+import { Link } from 'react-router-dom'
+import * as M from '@material-ui/core'
+
+import Markdown from 'components/Markdown'
+import Results from 'containers/Queries/Athena/Results'
+import type { QueryExecution } from 'containers/Queries/Athena/model/requests'
+import { useResults } from 'containers/Queries/Athena/model/requests'
+import * as AthenaModel from 'containers/Queries/Athena/model/utils'
+import * as NamedRoutes from 'utils/NamedRoutes'
+
+import type * as Conversation from '../../Model/Conversation'
+import * as SessionPackage from '../../Model/SessionPackage'
+import type * as SessionSave from '../../Model/SessionSave'
+import { title as toolTitle } from '../../Model/Tool'
+
+import { canvasItems, type AthenaItem, type Item } from './items'
+
+export const useItems = (state: Conversation.State) =>
+  React.useMemo(() => canvasItems(state), [state])
+
+const useStyles = M.makeStyles((t) => ({
+  root: {
+    display: 'flex',
+    flexDirection: 'column',
+    minHeight: 0,
+    minWidth: 0,
+  },
+  head: {
+    display: 'flex',
+    flexDirection: 'column',
+    flexShrink: 0,
+    gap: `${t.spacing(1)}px`,
+    padding: t.spacing(2, 2, 0),
+  },
+  sheetHeader: {
+    alignItems: 'center',
+    display: 'flex',
+    justifyContent: 'space-between',
+  },
+  tabs: {
+    borderBottom: `1px solid ${t.palette.divider}`,
+    minHeight: 0,
+  },
+  tab: {
+    minHeight: 40,
+    minWidth: 0,
+  },
+  body: {
+    display: 'flex',
+    flexDirection: 'column',
+    flexGrow: 1,
+    gap: `${t.spacing(2)}px`,
+    minHeight: 0,
+    overflowY: 'auto',
+    padding: t.spacing(2),
+  },
+  count: { color: t.palette.text.secondary },
+  mono: {
+    fontFamily: t.typography.monospace?.fontFamily ?? 'monospace',
+    overflowWrap: 'anywhere',
+  },
+  refs: {
+    margin: 0,
+    paddingLeft: t.spacing(2),
+    '& li': { overflowWrap: 'anywhere', marginBottom: t.spacing(0.5) },
+  },
+}))
+
+function RefLink({ r }: { r: SessionPackage.Reference }) {
+  const { urls } = NamedRoutes.use()
+  const [to, label] =
+    r.kind === 'package'
+      ? [urls.bucketPackageDetail(r.bucket, r.name), r.name]
+      : r.kind === 'object'
+        ? [urls.bucketFile(r.bucket, r.key), `${r.bucket}/${r.key}`]
+        : [urls.bucketOverview(r.bucket), r.bucket]
+  return (
+    <M.Link component={Link} to={to}>
+      {label}
+    </M.Link>
+  )
+}
+
+interface SessionViewProps {
+  events: Conversation.Event[]
+  save?: SessionSave.SessionSave
+}
+
+/** What the session touched, the tools it ran, and where it was saved. */
+function SessionView({ events, save }: SessionViewProps) {
+  const classes = useStyles()
+  const { urls } = NamedRoutes.use()
+  const refs = React.useMemo(() => SessionPackage.references(events), [events])
+  const used = React.useMemo(() => {
+    const counts = new Map<string, { ok: number; failed: number }>()
+    events.forEach((e) => {
+      if (e._tag !== 'ToolUse' || e.discarded || !SessionPackage.ran(e)) return
+      const c = counts.get(e.name) ?? { ok: 0, failed: 0 }
+      if (e.result.status === 'success') c.ok += 1
+      else c.failed += 1
+      counts.set(e.name, c)
+    })
+    return Array.from(counts)
+  }, [events])
+  const saved = save?.status._tag === 'saved' ? save.status : null
+  return (
+    <>
+      <div>
+        <M.Typography variant="subtitle2" gutterBottom>
+          Touched in this session
+        </M.Typography>
+        {refs.length ? (
+          <ul className={classes.refs}>
+            {refs.map((r) => (
+              <li key={SessionPackage.referenceId(r)}>
+                <RefLink r={r} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <M.Typography variant="body2" color="textSecondary">
+            Packages, files and buckets Qurator reads or writes show up here.
+          </M.Typography>
+        )}
+      </div>
+      <div>
+        <M.Typography variant="subtitle2" gutterBottom>
+          Tools used
+        </M.Typography>
+        {used.length ? (
+          <ul className={classes.refs}>
+            {used.map(([name, c]) => (
+              <li key={name}>
+                {toolTitle(name)}
+                <span className={classes.count}>
+                  {c.ok ? ` ×${c.ok}` : ''}
+                  {c.failed ? ` · ${c.failed} failed` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <M.Typography variant="body2" color="textSecondary">
+            Each tool Qurator runs is listed here.
+          </M.Typography>
+        )}
+      </div>
+      {save && (
+        <div>
+          <M.Typography variant="subtitle2" gutterBottom>
+            Saved
+          </M.Typography>
+          {saved ? (
+            <M.Link
+              component={Link}
+              className={classes.mono}
+              to={urls.bucketPackageTree(saved.bucket, saved.name, saved.hash)}
+            >
+              {saved.name}@{saved.hash.slice(0, 8)}
+            </M.Link>
+          ) : (
+            <M.Typography variant="body2" color="textSecondary">
+              Save the session as a package from the + menu.
+            </M.Typography>
+          )}
+        </div>
+      )}
+    </>
+  )
+}
+
+const useCardStyles = M.makeStyles((t) => ({
+  root: {
+    background: t.palette.background.paper,
+    border: `1px solid ${t.palette.divider}`,
+    borderRadius: t.shape.borderRadius,
+    flexShrink: 0,
+  },
+  header: {
+    alignItems: 'center',
+    display: 'flex',
+    gap: `${t.spacing(1)}px`,
+    padding: t.spacing(1, 1, 1, 2),
+  },
+  icon: {
+    color: t.palette.text.secondary,
+    fontSize: t.typography.body1.fontSize,
+  },
+  title: {
+    flexGrow: 1,
+    fontWeight: t.typography.fontWeightMedium,
+  },
+  status: {
+    alignItems: 'center',
+    color: t.palette.text.secondary,
+    display: 'flex',
+    gap: `${t.spacing(0.5)}px`,
+    ...t.typography.body2,
+  },
+  failed: { color: t.palette.error.dark },
+  // The Focus Ring Rule, as the chat header's buttons wear it.
+  toggle: {
+    '&&:focus-visible': {
+      outline: `2px solid ${t.palette.primary.main}`,
+      outlineOffset: -2,
+    },
+  },
+  body: {
+    borderTop: `1px solid ${t.palette.divider}`,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: `${t.spacing(1)}px`,
+    padding: t.spacing(1, 2, 2),
+  },
+  sql: {
+    maxHeight: t.spacing(30),
+    overflow: 'auto',
+    '& pre': { margin: 0 },
+  },
+  where: {
+    color: t.palette.text.secondary,
+    fontFamily: t.typography.monospace?.fontFamily ?? 'monospace',
+    overflowWrap: 'anywhere',
+    ...t.typography.caption,
+  },
+  text: {
+    fontFamily: t.typography.monospace?.fontFamily ?? 'monospace',
+    margin: 0,
+    maxHeight: t.spacing(40),
+    overflow: 'auto',
+    whiteSpace: 'pre',
+    ...t.typography.body2,
+  },
+  results: {
+    // The console's grid pads itself for a page; on a card the card does.
+    '& > .MuiPaper-root': { boxShadow: 'none', padding: 0 },
+  },
+  actions: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: `${t.spacing(1)}px`,
+  },
+}))
+
+function useElapsed(since: Date, running: boolean) {
+  const [now, setNow] = React.useState(() => Date.now())
+  React.useEffect(() => {
+    if (!running) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [running])
+  return Math.max(0, Math.round((now - since.getTime()) / 1000))
+}
+
+const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n.toLocaleString()} ${n === 1 ? one : many}`
+
+function AthenaStatusLine({ item }: { item: AthenaItem }) {
+  const classes = useCardStyles()
+  const elapsed = useElapsed(item.timestamp, item.status === 'running')
+  if (item.status === 'running') {
+    return (
+      <span className={classes.status}>
+        <M.CircularProgress size={12} thickness={5} aria-hidden />
+        Running · {elapsed}s
+      </span>
+    )
+  }
+  if (item.status === 'failed') {
+    return <span className={cx(classes.status, classes.failed)}>Failed</span>
+  }
+  if (!item.rows) return null
+  return (
+    <span className={classes.status}>
+      {item.truncated
+        ? `First ${plural(item.rows.length, 'row')}`
+        : plural(item.rows.length, 'row')}
+    </span>
+  )
+}
+
+// Athena hands every cell over as a string; the console shows a null as empty.
+const toConsoleRows = (rows: AthenaItem['rows']) =>
+  (rows ?? []).map((r) => r.map((c) => c ?? ''))
+
+/** Every row, read from Athena with the catalog's own client, a page at a time. */
+function AllRows({ executionId }: { executionId: string }) {
+  const execution = React.useMemo<QueryExecution>(
+    () => ({ id: executionId }),
+    [executionId],
+  )
+  const { data, loadMore } = useResults(execution)
+  if (AthenaModel.isError(data)) {
+    return (
+      <M.Typography variant="body2" color="error">
+        Couldn't load more rows: {data.message}
+      </M.Typography>
+    )
+  }
+  if (!AthenaModel.hasData(data)) return <M.LinearProgress />
+  return (
+    <Results
+      columns={data.columns}
+      rows={data.rows}
+      onLoadMore={data.next ? loadMore : undefined}
+    />
+  )
+}
+
+function AthenaRows({ item }: { item: AthenaItem }) {
+  const classes = useCardStyles()
+  const [all, setAll] = React.useState(false)
+  const columns = React.useMemo(
+    () => (item.columns ?? []).map(({ name, type }) => ({ name, type })),
+    [item.columns],
+  )
+  const rows = React.useMemo(() => toConsoleRows(item.rows), [item.rows])
+  // The rows the tool returned stand until the user asks for the rest.
+  React.useEffect(() => setAll(false), [item.rows])
+  if (!item.rows) return null
+  if (!item.rows.length) {
+    return (
+      <M.Typography variant="body2" color="textSecondary">
+        No rows.
+      </M.Typography>
+    )
+  }
+  const paging = item.truncated && item.executionId
+  return (
+    <div className={classes.results}>
+      {all && item.executionId ? (
+        <React.Suspense fallback={<M.LinearProgress />}>
+          <AllRows executionId={item.executionId} />
+        </React.Suspense>
+      ) : (
+        <Results
+          columns={columns}
+          rows={rows}
+          onLoadMore={paging ? () => setAll(true) : undefined}
+        />
+      )}
+    </div>
+  )
+}
+
+function AthenaCard({ item }: { item: AthenaItem }) {
+  const classes = useCardStyles()
+  const { urls } = NamedRoutes.use()
+  const [open, setOpen] = React.useState(true)
+  const where = [item.database, item.catalog, item.workgroup].filter(Boolean).join(' / ')
+  const id = `canvas-${item.key}`
+  const console =
+    item.executionId && item.workgroup
+      ? urls.queriesAthenaExecution(item.workgroup, item.executionId)
+      : urls.queriesAthena()
+  return (
+    <section className={classes.root} aria-labelledby={`${id}-title`}>
+      <div className={classes.header}>
+        <M.Icon className={classes.icon} aria-hidden>
+          storage
+        </M.Icon>
+        <span className={classes.title} id={`${id}-title`}>
+          Athena query
+        </span>
+        <AthenaStatusLine item={item} />
+        <M.IconButton
+          className={classes.toggle}
+          size="small"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls={`${id}-body`}
+          aria-label={open ? 'Collapse query' : 'Expand query'}
+        >
+          <M.Icon fontSize="small">{open ? 'expand_less' : 'expand_more'}</M.Icon>
+        </M.IconButton>
+      </div>
+      {open && (
+        <div className={classes.body} id={`${id}-body`}>
+          {item.sql && (
+            <div className={classes.sql}>
+              <Markdown data={`\`\`\`sql\n${item.sql}\n\`\`\``} />
+            </div>
+          )}
+          {where && <div className={classes.where}>{where}</div>}
+          <AthenaRows item={item} />
+          {item.text && (
+            <pre className={cx(classes.text, item.status === 'failed' && classes.failed)}>
+              {item.text}
+            </pre>
+          )}
+          <div className={classes.actions}>
+            <M.Button size="small" variant="outlined" component={Link} to={console}>
+              Open in Athena
+            </M.Button>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function ItemCard({ item }: { item: Item }) {
+  switch (item._tag) {
+    case 'Athena':
+      return <AthenaCard item={item} />
+  }
+}
+
+type View = 'canvas' | 'session'
+
+/**
+ * The view opens on the session until the first item appears, then on the
+ * items; a cleared conversation puts it back on the session.
+ */
+function useView(hasItems: boolean) {
+  const [view, setView] = React.useState<View>(hasItems ? 'canvas' : 'session')
+  const first = React.useRef(true)
+  React.useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    setView(hasItems ? 'canvas' : 'session')
+  }, [hasItems])
+  return [view, setView] as const
+}
+
+interface CanvasProps {
+  state: Conversation.State
+  save?: SessionSave.SessionSave
+  /** Wide layout only; in the sheet the chat's own close does this. */
+  onCatalog?: () => void
+  /** The sheet's close. */
+  onClose?: () => void
+  className?: string
+  id?: string
+}
+
+/**
+ * What a Qurator session produces, live, beside the chat: each query and its
+ * results as they run, and the session's own context.
+ */
+export default function Canvas({
+  state,
+  save,
+  onCatalog,
+  onClose,
+  className,
+  id,
+}: CanvasProps) {
+  const classes = useStyles()
+  const items = useItems(state)
+  const [view, setView] = useView(items.length > 0)
+  // Newest first: a new item lands at the top, which is where the user looks.
+  const body = React.useRef<HTMLDivElement>(null)
+  const newest = items[0]?.key
+  React.useEffect(() => {
+    if (newest) body.current?.scrollTo?.({ top: 0 })
+  }, [newest])
+  return (
+    <aside className={cx(classes.root, className)} aria-label="Qurator canvas" id={id}>
+      <div className={classes.head}>
+        {onCatalog && (
+          <M.Button variant="outlined" size="small" onClick={onCatalog}>
+            Back to catalog view
+          </M.Button>
+        )}
+        {onClose && (
+          <div className={classes.sheetHeader}>
+            <M.Typography variant="subtitle1">Canvas</M.Typography>
+            <M.IconButton size="small" onClick={onClose} aria-label="Close canvas">
+              <M.Icon>close</M.Icon>
+            </M.IconButton>
+          </div>
+        )}
+        <M.Tabs
+          className={classes.tabs}
+          value={view}
+          onChange={(_e, v: View) => setView(v)}
+          variant="fullWidth"
+        >
+          <M.Tab
+            className={classes.tab}
+            value="canvas"
+            label={items.length ? `Canvas (${items.length})` : 'Canvas'}
+          />
+          <M.Tab className={classes.tab} value="session" label="Session" />
+        </M.Tabs>
+      </div>
+      <div className={classes.body} ref={body}>
+        {view === 'session' ? (
+          <SessionView events={state.events} save={save} />
+        ) : items.length ? (
+          items.map((item) => <ItemCard key={item.key} item={item} />)
+        ) : (
+          <M.Typography variant="body2" color="textSecondary">
+            Queries Qurator runs show up here as they run.
+          </M.Typography>
+        )}
+      </div>
+    </aside>
+  )
+}
+
+const useSheetStyles = M.makeStyles((t) => ({
+  // Single column: the canvas is a bottom sheet, so it spans the width and its
+  // own header carries the close.
+  sheet: {
+    borderTopLeftRadius: t.shape.borderRadius * 2,
+    borderTopRightRadius: t.shape.borderRadius * 2,
+    height: '80%',
+  },
+  // Portaled past the page's safe-area padding, so the sheet owes its own.
+  pane: {
+    flexGrow: 1,
+    paddingBottom: 'env(safe-area-inset-bottom)',
+    paddingLeft: 'env(safe-area-inset-left)',
+    paddingRight: 'env(safe-area-inset-right)',
+  },
+  button: {
+    color: t.palette.text.secondary,
+    // The Focus Ring Rule, as the chat header's other buttons wear it.
+    '&&:focus-visible': {
+      outline: `2px solid ${t.palette.primary.main}`,
+      outlineOffset: -2,
+    },
+  },
+}))
+
+interface SheetProps {
+  state: Conversation.State
+  save?: SessionSave.SessionSave
+  /** Off where the canvas sits beside the chat instead. */
+  enabled?: boolean
+}
+
+/**
+ * The canvas in single column: a chat-header button that counts the items,
+ * and the bottom sheet it opens.
+ */
+export function useSheet({ state, save, enabled = true }: SheetProps) {
+  const classes = useSheetStyles()
+  const items = useItems(state)
+  const [open, setOpen] = React.useState(false)
+  // A sheet left open in single column must not reappear on the way back to it.
+  React.useEffect(() => {
+    if (!enabled) setOpen(false)
+  }, [enabled])
+  const show = React.useCallback(() => setOpen(true), [])
+  const hide = React.useCallback(() => setOpen(false), [])
+  if (!enabled) return { button: undefined, sheet: null }
+  const button = (
+    <M.Tooltip title="Canvas">
+      <M.IconButton
+        className={classes.button}
+        onClick={show}
+        size="small"
+        aria-label={`Canvas, ${plural(items.length, 'item')}`}
+      >
+        {/* Midnight, not amber: the Indicator Rule keeps amber off fills. */}
+        <M.Badge badgeContent={items.length} color="primary">
+          <M.Icon className="material-icons-outlined">dashboard</M.Icon>
+        </M.Badge>
+      </M.IconButton>
+    </M.Tooltip>
+  )
+  const sheet = (
+    <M.SwipeableDrawer
+      anchor="bottom"
+      open={open}
+      onOpen={show}
+      onClose={hide}
+      disableSwipeToOpen
+      classes={{ paper: classes.sheet }}
+    >
+      <Canvas state={state} save={save} onClose={hide} className={classes.pane} />
+    </M.SwipeableDrawer>
+  )
+  return { button, sheet }
+}

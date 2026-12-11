@@ -1,0 +1,189 @@
+import * as Eff from 'effect'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('constants/config', () => ({ default: {} }))
+
+import * as Content from '../../Model/Content'
+import * as Conversation from '../../Model/Conversation'
+import * as Tool from '../../Model/Tool'
+
+import { canvasItems } from './items'
+
+const at = new Date('2026-12-11T00:00:00Z')
+
+const text = (t: string) => Content.ToolResultContentBlock.Text({ text: t })
+
+const done = (
+  toolUseId: string,
+  name: string,
+  input: Record<string, unknown>,
+  result: Tool.Result,
+  extra: { discarded?: boolean } = {},
+) =>
+  Conversation.Event.ToolUse({
+    id: `e-${toolUseId}`,
+    timestamp: at,
+    toolUseId,
+    name,
+    input,
+    result,
+    ...extra,
+  })
+
+const succeeded = Tool.Result({
+  status: 'success',
+  content: [text('1 row(s):')],
+  structured: {
+    state: 'succeeded',
+    execution_id: 'x1',
+    query: 'SELECT a FROM t',
+    workgroup: 'wg',
+    catalog: 'AwsDataCatalog',
+    database: 'db',
+    columns: [{ name: 'a', type: 'integer' }],
+    rows: [['1'], [null]],
+    truncated: true,
+  },
+})
+
+const running = Tool.Result({
+  status: 'success',
+  content: [text('Query still running')],
+  structured: { state: 'running', execution_id: 'x1', query: 'SELECT a FROM t' },
+})
+
+const idle = (events: Conversation.Event[]) =>
+  Conversation.State.Idle({ events, timestamp: at, error: Eff.Option.none() })
+
+describe('components/Assistant/UI/Canvas/items', () => {
+  it('shows a running query from its input, before any result', () => {
+    const state = Conversation.State.ToolUse({
+      events: [],
+      timestamp: at,
+      calls: {
+        t1: {
+          name: 'platform__athena_query',
+          input: { sql: 'SELECT 1', database: 'db' },
+        },
+      },
+    } as any)
+    expect(canvasItems(state)).toEqual([
+      {
+        _tag: 'Athena',
+        key: 't1',
+        status: 'running',
+        sql: 'SELECT 1',
+        database: 'db',
+        catalog: undefined,
+        workgroup: undefined,
+        timestamp: at,
+      },
+    ])
+  })
+
+  it('leaves a call waiting for approval off the canvas', () => {
+    const state = Conversation.State.ToolUse({
+      events: [],
+      timestamp: at,
+      calls: {
+        t1: {
+          name: 'platform__athena_query',
+          input: { sql: 'SELECT 1' },
+          approval: 'write',
+        },
+      },
+    } as any)
+    expect(canvasItems(state)).toEqual([])
+  })
+
+  it('fills the same item with the structured result', () => {
+    const [item] = canvasItems(
+      idle([done('t1', 'platform__athena_query', { sql: 'SELECT a FROM t' }, succeeded)]),
+    )
+    expect(item).toMatchObject({
+      key: 't1',
+      status: 'succeeded',
+      executionId: 'x1',
+      workgroup: 'wg',
+      columns: [{ name: 'a', type: 'integer' }],
+      rows: [['1'], [null]],
+      truncated: true,
+      text: undefined,
+    })
+  })
+
+  it('merges a results poll into the query it follows, by execution id', () => {
+    const items = canvasItems(
+      idle([
+        done('t1', 'platform__athena_query', { sql: 'SELECT a FROM t' }, running),
+        done('t2', 'platform__athena_query_results', { execution_id: 'x1' }, succeeded),
+      ]),
+    )
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({
+      key: 't1',
+      status: 'succeeded',
+      rows: [['1'], [null]],
+    })
+  })
+
+  it('makes its own item of a poll for an execution it never saw start', () => {
+    const items = canvasItems(
+      idle([
+        done('t2', 'platform__athena_query_results', { execution_id: 'x1' }, succeeded),
+      ]),
+    )
+    expect(items).toMatchObject([{ key: 't2', executionId: 'x1', status: 'succeeded' }])
+  })
+
+  it('shows a failure with its message', () => {
+    const [item] = canvasItems(
+      idle([
+        done(
+          't1',
+          'platform__athena_query',
+          { sql: 'SELECT nope' },
+          Tool.fail(text('Query failed: COLUMN_NOT_FOUND')),
+        ),
+      ]),
+    )
+    expect(item).toMatchObject({
+      status: 'failed',
+      sql: 'SELECT nope',
+      text: 'Query failed: COLUMN_NOT_FOUND',
+    })
+  })
+
+  it("shows an older server's text table as it is", () => {
+    const [item] = canvasItems(
+      idle([
+        done(
+          't1',
+          'platform__athena_query',
+          { sql: 'SELECT 1' },
+          Tool.succeed(text('1 row(s):')),
+        ),
+      ]),
+    )
+    expect(item).toMatchObject({ status: 'succeeded', text: '1 row(s):' })
+    expect(item.rows).toBeUndefined()
+  })
+
+  it('drops discarded calls and tools without a renderer, newest first', () => {
+    const items = canvasItems(
+      idle([
+        done('t1', 'platform__athena_query', { sql: 'SELECT 1' }, succeeded),
+        done('t2', 'platform__bucket_list', {}, Tool.succeed(text('b'))),
+        done('t3', 'platform__athena_query', { sql: 'SELECT 2' }, succeeded, {
+          discarded: true,
+        }),
+        done('t4', 'platform__athena_query', { sql: 'SELECT 3' }, succeeded),
+      ]),
+    )
+    expect(items.map((i) => i.key)).toEqual(['t4', 't1'])
+  })
+
+  it('is empty for a cleared conversation', () => {
+    expect(canvasItems(idle([]))).toEqual([])
+  })
+})
