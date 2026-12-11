@@ -211,12 +211,8 @@ const eventSize = (e: Event): number => {
   // JSON.stringify of a Buffer/Uint8Array/Blob source is also included in
   // this total, but it's small relative to `binary` either way (over- or
   // under-counting by the same byte source), so no need to strip it out.
-  // A result's `structured` copy is the UI's and never reaches the prompt.
-  const sized =
-    e._tag === 'ToolUse'
-      ? { ...e, result: { status: e.result.status, content: e.result.content } }
-      : e
-  const size = JSON.stringify(sized).length + binary
+  const sent = e._tag === 'Message' ? e : { ...e, result: Tool.forModel(e.result) }
+  const size = JSON.stringify(sent).length + binary
   eventSizeCache.set(e, size)
   return size
 }
@@ -687,11 +683,9 @@ export const constructPrompt = (
             Content.PromptMessageContentBlock.ToolUse({ toolUseId, name, input }),
           ),
           LLM.userMessage(
-            // Not `...result`: its `structured` is the UI's, never the model's.
             Content.PromptMessageContentBlock.ToolResult({
               toolUseId,
-              status: result.status,
-              content: result.content,
+              ...Tool.forModel(result),
             }),
           ),
         ],

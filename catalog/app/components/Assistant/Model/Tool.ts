@@ -6,10 +6,7 @@ import * as Content from './Content'
 export interface Result {
   readonly content: Content.ToolResultContentBlock[]
   readonly status: 'success' | 'error'
-  /**
-   * A connector's MCP `structuredContent`, for the UI to render (the canvas).
-   * Never sent to the model: it reads `content`, which says the same in text.
-   */
+  /** An MCP tool's `structuredContent`, for the UI; never sent to the model. */
   readonly structured?: Record<string, unknown>
 }
 
@@ -21,6 +18,9 @@ export const succeed = (...content: Content.ToolResultContentBlock[]) =>
 
 export const fail = (...content: Content.ToolResultContentBlock[]) =>
   Result({ status: 'error', content })
+
+/** The part of a result the model reads. */
+export const forModel = ({ status, content }: Result) => ({ status, content })
 
 export type ResultOption = Eff.Option.Option<Result>
 
