@@ -6,6 +6,11 @@ import * as Content from './Content'
 export interface Result {
   readonly content: Content.ToolResultContentBlock[]
   readonly status: 'success' | 'error'
+  /**
+   * A connector's MCP `structuredContent`, for the UI to render (the canvas).
+   * Never sent to the model: it reads `content`, which says the same in text.
+   */
+  readonly structured?: Record<string, unknown>
 }
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare

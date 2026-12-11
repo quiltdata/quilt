@@ -682,7 +682,12 @@ export const constructPrompt = (
             Content.PromptMessageContentBlock.ToolUse({ toolUseId, name, input }),
           ),
           LLM.userMessage(
-            Content.PromptMessageContentBlock.ToolResult({ toolUseId, ...result }),
+            // Not `...result`: its `structured` is the UI's, never the model's.
+            Content.PromptMessageContentBlock.ToolResult({
+              toolUseId,
+              status: result.status,
+              content: result.content,
+            }),
           ),
         ],
       )

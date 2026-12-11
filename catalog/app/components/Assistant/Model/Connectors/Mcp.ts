@@ -89,6 +89,7 @@ export type McpContent =
 export interface McpToolResult {
   content: McpContent[]
   isError?: boolean
+  structuredContent?: Record<string, unknown>
 }
 
 export interface McpResourceContents {
@@ -265,6 +266,9 @@ const ToolsListResponseSchema = Eff.Schema.Struct({
 const McpToolResultSchema = Eff.Schema.Struct({
   content: Eff.Schema.Array(McpContentSchema),
   isError: Eff.Schema.optional(Eff.Schema.Boolean),
+  structuredContent: Eff.Schema.optional(
+    Eff.Schema.Record({ key: Eff.Schema.String, value: Eff.Schema.Unknown }),
+  ),
 })
 
 const McpResourceContentsSchema = Eff.Schema.Struct({
@@ -598,10 +602,12 @@ const adaptResourceDescriptor = (
   mimeType: m.mimeType,
 })
 
-const adaptResult = (r: McpToolResult): Tool.Result => {
-  const blocks = r.content.map(mapContent)
-  return r.isError ? Tool.fail(...blocks) : Tool.succeed(...blocks)
-}
+const adaptResult = (r: McpToolResult): Tool.Result =>
+  Tool.Result({
+    status: r.isError ? 'error' : 'success',
+    content: r.content.map(mapContent),
+    ...(r.structuredContent && { structured: r.structuredContent }),
+  })
 
 /**
  * Map a wire-level `McpError` to the abstract `BackendError`. Wire tag
