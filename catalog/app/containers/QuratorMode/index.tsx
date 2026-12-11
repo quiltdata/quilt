@@ -8,7 +8,7 @@ import * as SessionSave from 'components/Assistant/Model/SessionSave'
 import Canvas, { useFeedback, useItems, useSheet } from 'components/Assistant/UI/Canvas'
 import Chat from 'components/Assistant/UI/Chat'
 import * as InlinePresence from 'components/Assistant/UI/InlinePresence'
-import Resizer from 'components/Assistant/UI/Resizer'
+import Resizer, { usePersistedWidth } from 'components/Assistant/UI/Resizer'
 import Layout, { useCompactShell } from 'components/Layout'
 import * as NamedRoutes from 'utils/NamedRoutes'
 
@@ -21,24 +21,6 @@ const WIDTH_KEY = 'QURATOR_CANVAS_WIDTH'
 // The CSS clamp re-applies the bounds as the workspace changes after a resize.
 const widthCss = (px: number | null) =>
   `clamp(${MIN_WIDTH}px, ${px == null ? '50%' : `${px}px`}, calc(100% - ${CHAT_MIN}px))`
-
-// Private windows and blocked site data make `localStorage` throw on access.
-function loadWidth(): number | null {
-  try {
-    const px = Number(localStorage.getItem(WIDTH_KEY))
-    return Number.isFinite(px) && px > 0 ? px : null
-  } catch {
-    return null
-  }
-}
-
-function saveWidth(px: number) {
-  try {
-    localStorage.setItem(WIDTH_KEY, String(px))
-  } catch {
-    // Unpersisted, the width still holds for this page load.
-  }
-}
 
 const useStyles = M.makeStyles((t) => ({
   root: {
@@ -66,6 +48,39 @@ const useStyles = M.makeStyles((t) => ({
   },
 }))
 
+// A drag sets the width on every pointer move; the chat and the canvas are
+// `children`, passed straight through, so only this column re-renders with it.
+function CanvasColumn({
+  root,
+  children,
+}: React.PropsWithChildren<{ root: React.RefObject<HTMLDivElement> }>) {
+  const classes = useStyles()
+  const room = React.useCallback(
+    () => root.current?.getBoundingClientRect().width ?? window.innerWidth,
+    [root],
+  )
+  const clamp = React.useCallback(
+    (px: number) => Math.round(Math.max(MIN_WIDTH, Math.min(px, room() - CHAT_MIN))),
+    [room],
+  )
+  const [width, resize] = usePersistedWidth(WIDTH_KEY, clamp)
+  const fallback = React.useCallback(() => room() / 2, [room])
+  return (
+    <div className={classes.canvas} style={{ width: widthCss(width) }}>
+      <Resizer
+        width={width}
+        onResize={resize}
+        controls={CANVAS_ID}
+        label="Resize canvas"
+        min={MIN_WIDTH}
+        clamp={clamp}
+        fallback={fallback}
+      />
+      {children}
+    </div>
+  )
+}
+
 function Workspace({
   api,
 }: {
@@ -88,21 +103,6 @@ function Workspace({
   const feedback = useFeedback(api.state, api.dispatch, items)
   const sheet = useSheet({ state: api.state, save, feedback, enabled: single })
   const root = React.useRef<HTMLDivElement>(null)
-  const [width, setWidth] = React.useState(loadWidth)
-  const room = () => root.current?.getBoundingClientRect().width ?? window.innerWidth
-  const clamp = React.useCallback(
-    (px: number) => Math.round(Math.max(MIN_WIDTH, Math.min(px, room() - CHAT_MIN))),
-    [],
-  )
-  const resize = React.useCallback(
-    (px: number, persist = true) => {
-      const clamped = clamp(px)
-      setWidth(clamped)
-      if (persist) saveWidth(clamped)
-    },
-    [clamp],
-  )
-  const fallback = React.useCallback(() => room() / 2, [])
   return (
     <div className={classes.root} ref={root}>
       {/* Registered presence drops the docked panel: one conversation, one place. */}
@@ -121,16 +121,7 @@ function Workspace({
       {single ? (
         sheet.sheet
       ) : (
-        <div className={classes.canvas} style={{ width: widthCss(width) }}>
-          <Resizer
-            width={width}
-            onResize={resize}
-            controls={CANVAS_ID}
-            label="Resize canvas"
-            min={MIN_WIDTH}
-            clamp={clamp}
-            fallback={fallback}
-          />
+        <CanvasColumn root={root}>
           <Canvas
             id={CANVAS_ID}
             state={api.state}
@@ -138,7 +129,7 @@ function Workspace({
             feedback={feedback}
             onCatalog={toCatalog}
           />
-        </div>
+        </CanvasColumn>
       )}
     </div>
   )

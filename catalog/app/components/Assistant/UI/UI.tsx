@@ -16,7 +16,7 @@ import {
   STILL,
   Context as ReflowContext,
 } from './PanelReflow'
-import Resizer from './Resizer'
+import Resizer, { usePersistedWidth } from './Resizer'
 
 // The rail button names the region it expands, so both need one id. The paper
 // carries it, not the chat: the chat unmounts in the very state where the
@@ -43,38 +43,10 @@ const widthCss = (px: number | null) =>
     ? PANEL_WIDTH
     : `clamp(${MIN_WIDTH}px, ${px}px, min(${MAX_VW}vw, 100vw - ${RESERVE}px))`
 
-// Private windows and blocked site data make `localStorage` throw on access.
-function loadWidth(): number | null {
-  try {
-    const px = Number(localStorage.getItem(WIDTH_KEY))
-    return Number.isFinite(px) && px > 0 ? px : null
-  } catch {
-    return null
-  }
-}
-
-function saveWidth(px: number) {
-  try {
-    localStorage.setItem(WIDTH_KEY, String(px))
-  } catch {
-    // Unpersisted, the width still holds for this page load.
-  }
-}
-
 // `PANEL_WIDTH` in pixels, for the separator's value before any resize.
 function defaultWidth() {
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
   return Math.round(Math.min(40 * rem, window.innerWidth / 2))
-}
-
-function usePanelWidth() {
-  const [width, setWidth] = React.useState(loadWidth)
-  const resize = React.useCallback((px: number, persist = true) => {
-    const clamped = clampWidth(px, window.innerWidth)
-    setWidth(clamped)
-    if (persist) saveWidth(clamped)
-  }, [])
-  return [width, resize] as const
 }
 
 // The left rail drops to an overlay at the same threshold: under 960px a
@@ -303,7 +275,7 @@ function Host({ children }: React.PropsWithChildren<{}>) {
   }, [inlined, visible]) // eslint-disable-line react-hooks/exhaustive-deps
   const present = qurator || !!help
   const mode = helpOpen ? 'help' : qurator && visible ? 'qurator' : null
-  const [width, resize] = usePanelWidth()
+  const [width, resize] = usePersistedWidth(WIDTH_KEY, clampViewport)
   return (
     <ReflowContext.Provider
       value={present && !compact ? (mode ? widthCss(width) : RAIL_WIDTH) : null}
