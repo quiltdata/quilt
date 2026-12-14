@@ -11,6 +11,7 @@ import * as Eff from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 
 import * as Content from '../Content'
+import * as Tool from '../Tool'
 
 import * as Mcp from './Mcp'
 
@@ -222,6 +223,47 @@ describe('Connectors/Mcp', () => {
         }
       }
     })
+
+    const callWithStructured = async (structuredContent: unknown) => {
+      const { fetchSpy } = captureCalls(
+        (req) =>
+          new Response(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: req?.id,
+              result: {
+                content: [{ type: 'text', text: '1 row(s)' }],
+                structuredContent,
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+      )
+      const backend = Mcp.bearerPassthru({
+        url: 'https://example.invalid/mcp',
+        getToken: () => Eff.Effect.succeed('t'),
+      })
+      return Eff.Effect.runPromise(
+        withFetch(backend.callTool('athena_query', {}), fetchSpy),
+      )
+    }
+
+    it('keeps structuredContent on the result, beside the mapped content', async () => {
+      const structured = { state: 'succeeded', rows: [['1']] }
+      const result = await callWithStructured(structured)
+      expect(result.status).toBe('success')
+      expect(result.content).toHaveLength(1)
+      expect(result.structured).toEqual(structured)
+    })
+
+    it.each([[null], [[1]], ['text']])(
+      'drops a structuredContent of %j and still returns the content',
+      async (structuredContent) => {
+        await expect(callWithStructured(structuredContent)).resolves.toEqual(
+          Tool.succeed(Content.ToolResultContentBlock.Text({ text: '1 row(s)' })),
+        )
+      },
+    )
 
     it('maps HTTP 401 to Auth (not Transport) so it does not bump health', async () => {
       const { fetchSpy } = captureCalls(

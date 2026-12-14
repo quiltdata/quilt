@@ -36,6 +36,18 @@ async function localFile(path: string, body: string, type: string) {
   return { path, file }
 }
 
+/** A file a page adds to the session package, such as its canvas's queries. */
+export interface ExtraFile {
+  path: string
+  body: string
+  type: string
+  /** What the README says it is. */
+  about: string
+}
+
+/** The page's own files, given whether the save includes tool results. */
+export type ExtraFiles = (includeResults: boolean) => ExtraFile[]
+
 export type Status =
   | { _tag: 'idle' }
   | { _tag: 'saving' }
@@ -44,7 +56,7 @@ export type Status =
 
 // The user's click is the consent: this writes as them, through the same
 // upload + `packageConstruct` path as the Create package dialog, never as a tool call.
-export function useSave(api: API) {
+export function useSave(api: API, extraFiles?: ExtraFiles) {
   const uploads = Uploads.useUploads()
   const construct = GQL.useMutation(PACKAGE_CONSTRUCT)
   const client = urql.useClient()
@@ -65,14 +77,17 @@ export function useSave(api: API) {
         if (r.data?.package) return { _tag: 'error', message: NAME_TAKEN }
       }
       const { events } = api.state
+      const extra = extraFiles?.(includeResults) ?? []
       const info = {
         model: api.model.current,
         savedAt: new Date(),
         bucket,
         includeResults,
+        extra: extra.map(({ path, about }) => ({ path, about })),
       }
       try {
         const files = await Promise.all([
+          ...extra.map((f) => localFile(f.path, f.body, f.type)),
           localFile('README.md', SessionPackage.toReadme(events, info), 'text/markdown'),
           localFile(
             'transcript.md',
@@ -134,7 +149,7 @@ export function useSave(api: API) {
           : { _tag: 'error', message }
       }
     },
-    [api, uploads, construct, client],
+    [api, extraFiles, uploads, construct, client],
   )
 }
 
@@ -158,7 +173,7 @@ export interface SessionSave {
 }
 
 /** Save target + action, shared by the composer's + menu and the context pane. */
-export function useSessionSave(api: API): SessionSave {
+export function useSessionSave(api: API, extraFiles?: ExtraFiles): SessionSave {
   // Not the suspending bucket read: a re-suspend would unmount the chat this sits beside.
   // Same variables as `utils/Buckets`, so both share one cache entry.
   const bucketsQuery = GQL.useQuery(BUCKETS_QUERY, {
@@ -173,7 +188,7 @@ export function useSessionSave(api: API): SessionSave {
         ),
     [bucketsQuery.data],
   )
-  const doSave = useSave(api)
+  const doSave = useSave(api, extraFiles)
   const { events } = api.state
   // Until the user picks, follow the session: saving where it worked needs no warning.
   const [picked, setPicked] = React.useState<string | null>(null)
