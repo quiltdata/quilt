@@ -108,7 +108,7 @@
     "ngl": "^2.2.2",
     "openchemlib": "^8.3.0",
     "p-limit": "^4.0.0",
-    "papaparse": "^5.4.1",
+    "papaparse": "^5.7.1",
     "path-browserify": "^1.0.1",
     "path-to-regexp": "^6.3.0",
     "process": "^0.11.10",
